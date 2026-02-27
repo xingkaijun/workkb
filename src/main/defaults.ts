@@ -13,7 +13,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
       baseUrl: 'https://api.6666996.xyz/v1',
       model: 'gpt-5.3-codex',
       apiKey: '',
-      temperature: 0.2
+      temperature: 0.2,
+      endpointMode: 'auto'
     },
     maxCharsForAi: 24000
   }

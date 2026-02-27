@@ -8,19 +8,31 @@ type ApiResponse<T> = {
   error?: string;
 };
 
-declare global {
-  interface Window {
-    workkb: {
-      pickFiles: () => Promise<ApiResponse<string[]>>;
-      pickDestination: () => Promise<ApiResponse<string>>;
-      toItems: (filePaths: string[]) => Promise<ApiResponse<DropItem[]>>;
-      loadSettings: () => Promise<ApiResponse<AppSettings>>;
-      saveSettings: (settings: AppSettings) => Promise<ApiResponse<AppSettings>>;
-      runDrop: (items: DropItem[], settings: AppSettings) => Promise<ApiResponse<DropResult[]>>;
-      processAi: (item: DropItem, settings: AppSettings) => Promise<ApiResponse<{ notePath: string }>>;
-      onAiProgress: (cb: (ev: AiProgressEvent) => void) => () => void;
-    };
-  }
+interface WorkkbApi {
+  pickFiles(): Promise<ApiResponse<string[]>>;
+  pickDestination(): Promise<ApiResponse<string>>;
+  toItems(filePaths: string[]): Promise<ApiResponse<DropItem[]>>;
+  loadSettings(): Promise<ApiResponse<AppSettings>>;
+  saveSettings(settings: AppSettings): Promise<ApiResponse<AppSettings>>;
+  runDrop(items: DropItem[], settings: AppSettings): Promise<ApiResponse<DropResult[]>>;
+  getPathForFile(file: File): string;
+  processAi(
+    item: DropItem,
+    settings: AppSettings,
+    userDescription?: string,
+    appendTarget?: string
+  ): Promise<ApiResponse<{ notePath: string }>>;
+  processTextOnly(
+    text: string,
+    settings: AppSettings,
+    appendTarget?: string
+  ): Promise<ApiResponse<{ notePath: string }>>;
+  searchNotes(query: string): Promise<ApiResponse<{ title: string; path: string }[]>>;
+  onAiProgress(cb: (ev: AiProgressEvent) => void): () => void;
 }
 
-export {};
+declare global {
+  interface Window {
+    workkb: WorkkbApi;
+  }
+}

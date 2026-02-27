@@ -1,8 +1,10 @@
+import path from 'node:path';
+import { promises as fs } from 'node:fs';
 import type { AiNoteMetadata, AiProgressEvent, AppSettings, DropItem } from '../types';
 import { extractTextFromFile } from './extractText';
 import { buildNotesIndex, findBestMatch } from './notesIndex';
 import { appendToExistingNote, writeNewNote } from './markdown';
-import { buildMetadataPrompt, fallbackMetadata } from './prompt';
+import { buildMetadataPrompt, buildTextOnlyPrompt, fallbackMetadata } from './prompt';
 import { callOpenAiJson } from './openaiClient';
 import type { NoteIndexEntry } from './types';
 
@@ -16,8 +18,8 @@ function pickRelated(index: NoteIndexEntry[], suggested: string[]): NoteIndexEnt
   return out;
 }
 
-function normalizeMetadata(meta: Partial<AiNoteMetadata> | undefined, item: DropItem): AiNoteMetadata {
-  const title = typeof meta?.title === 'string' && meta.title.trim() ? meta.title.trim() : item.name || 'Untitled';
+function normalizeMetadata(meta: Partial<AiNoteMetadata> | undefined, fallbackTitle: string): AiNoteMetadata {
+  const title = typeof meta?.title === 'string' && meta.title.trim() ? meta.title.trim() : fallbackTitle;
   return {
     title,
     summary: typeof meta?.summary === 'string' ? meta.summary : '',
@@ -27,14 +29,60 @@ function normalizeMetadata(meta: Partial<AiNoteMetadata> | undefined, item: Drop
   };
 }
 
+/** Read rule.md from notesRoot (if exists) as AI behavior instructions */
+async function readRuleFile(notesRoot: string): Promise<string> {
+  try {
+    const rulePath = path.join(notesRoot, 'rule.md');
+    const content = await fs.readFile(rulePath, 'utf8');
+    return content.trim();
+  } catch {
+    return '';
+  }
+}
+
+/** Copy attachment file to attachments/YYYY-MM-DD/ under notesRoot, return relative path */
+async function archiveAttachment(sourcePath: string, notesRoot: string): Promise<string> {
+  const now = new Date();
+  const dateDir = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const attachDir = path.join(notesRoot, 'attachments', dateDir);
+  await fs.mkdir(attachDir, { recursive: true });
+
+  const baseName = path.basename(sourcePath);
+  let targetPath = path.join(attachDir, baseName);
+
+  // Handle duplicate filenames
+  try {
+    await fs.access(targetPath);
+    const ext = path.extname(baseName);
+    const stem = path.basename(baseName, ext);
+    targetPath = path.join(attachDir, `${stem}-${Date.now()}${ext}`);
+  } catch {
+    // Not exists, use original name
+  }
+
+  await fs.copyFile(sourcePath, targetPath);
+  // Return relative path from notesRoot for Obsidian compatibility
+  return path.relative(notesRoot, targetPath).replace(/\\/g, '/');
+}
+
 export async function processAiToMd(params: {
   item: DropItem;
   settings: AppSettings;
   onProgress: (ev: AiProgressEvent) => void;
+  userDescription?: string;
+  appendTarget?: string;
 }): Promise<{ ok: true; notePath: string } | { ok: false; error: string }> {
-  const { item, settings, onProgress } = params;
+  const { item, settings, onProgress, userDescription, appendTarget } = params;
   if (!settings.aiToMd.enabled) return { ok: false, error: 'AI→MD is disabled' };
   if (!settings.aiToMd.notesRoot) return { ok: false, error: 'notesRoot is empty' };
+
+  // Archive attachment
+  let attachmentRelPath: string | undefined;
+  try {
+    attachmentRelPath = await archiveAttachment(item.sourcePath, settings.aiToMd.notesRoot);
+  } catch {
+    // Non-fatal: continue without attachment archival
+  }
 
   onProgress({ itemId: item.id, stage: 'extracting' });
   const extracted = await extractTextFromFile(item.sourcePath);
@@ -42,19 +90,24 @@ export async function processAiToMd(params: {
 
   onProgress({ itemId: item.id, stage: 'ai_processing' });
 
+  // Read rule.md for AI behavior instructions
+  const ruleContent = await readRuleFile(settings.aiToMd.notesRoot);
+
   let metadata: AiNoteMetadata;
   const prompt = buildMetadataPrompt({
     item,
     extractedText: extracted.kind === 'ok' ? text : `[[EXTRACTION_ERROR]] ${extracted.error || 'unknown'}`,
     maxChars: settings.aiToMd.maxCharsForAi,
-    notesCategory: settings.aiToMd.notesCategory
+    notesCategory: settings.aiToMd.notesCategory,
+    userDescription,
+    ruleContent
   });
 
   const aiRes = await callOpenAiJson<AiNoteMetadata>(settings.aiToMd.openai, { messages: prompt });
   if (!aiRes.ok) {
-    metadata = fallbackMetadata(item, `AI request failed: ${aiRes.error}`);
+    metadata = fallbackMetadata(item.name || 'Untitled', `AI request failed: ${aiRes.error}`);
   } else {
-    metadata = normalizeMetadata(aiRes.data, item);
+    metadata = normalizeMetadata(aiRes.data, item.name || 'Untitled');
   }
 
   onProgress({ itemId: item.id, stage: 'indexing_notes' });
@@ -63,15 +116,17 @@ export async function processAiToMd(params: {
 
   onProgress({ itemId: item.id, stage: 'writing_note' });
 
-  const appendMode = settings.aiToMd.appendMode;
-  if (appendMode === 'append-existing') {
+  // If appendTarget is specified, append to that specific note
+  if (appendTarget) {
     const appended = await appendToExistingNote({
       notesRoot: settings.aiToMd.notesRoot,
       notesIndex: index,
       metadata,
-      item,
+      sourceFiles: [{ name: `${item.name}${item.ext}`, attachmentPath: attachmentRelPath }],
       extractedText: text,
-      related
+      related,
+      userDescription,
+      targetNotePath: appendTarget
     });
     if (appended.ok && appended.notePath) {
       onProgress({ itemId: item.id, stage: 'done', notePath: appended.notePath });
@@ -79,13 +134,15 @@ export async function processAiToMd(params: {
     }
   }
 
+  // Default: create new note
   const created = await writeNewNote({
     notesRoot: settings.aiToMd.notesRoot,
     notesCategory: settings.aiToMd.notesCategory,
     metadata,
-    item,
+    sourceFiles: [{ name: `${item.name}${item.ext}`, attachmentPath: attachmentRelPath }],
     extractedText: text,
-    related
+    related,
+    userDescription
   });
 
   if (!created.ok || !created.notePath) {
@@ -94,5 +151,77 @@ export async function processAiToMd(params: {
   }
 
   onProgress({ itemId: item.id, stage: 'done', notePath: created.notePath });
+  return { ok: true, notePath: created.notePath };
+}
+
+/** Process text-only input (no file) into a markdown note */
+export async function processTextOnlyToMd(params: {
+  text: string;
+  settings: AppSettings;
+  onProgress: (ev: AiProgressEvent) => void;
+  appendTarget?: string;
+}): Promise<{ ok: true; notePath: string } | { ok: false; error: string }> {
+  const { text, settings, onProgress, appendTarget } = params;
+  if (!settings.aiToMd.notesRoot) return { ok: false, error: 'notesRoot is empty' };
+
+  onProgress({ itemId: 'text', stage: 'ai_processing' });
+
+  // Read rule.md for AI behavior instructions
+  const ruleContent = await readRuleFile(settings.aiToMd.notesRoot);
+
+  let metadata: AiNoteMetadata;
+  const prompt = buildTextOnlyPrompt({
+    text,
+    maxChars: settings.aiToMd.maxCharsForAi,
+    notesCategory: settings.aiToMd.notesCategory,
+    ruleContent
+  });
+
+  const aiRes = await callOpenAiJson<AiNoteMetadata>(settings.aiToMd.openai, { messages: prompt });
+  if (!aiRes.ok) {
+    metadata = fallbackMetadata('Untitled', `AI request failed: ${aiRes.error}`);
+  } else {
+    metadata = normalizeMetadata(aiRes.data, 'Untitled');
+  }
+
+  onProgress({ itemId: 'text', stage: 'indexing_notes' });
+  const index = await buildNotesIndex(settings.aiToMd.notesRoot);
+  const related = pickRelated(index, metadata.suggested_links);
+
+  onProgress({ itemId: 'text', stage: 'writing_note' });
+
+  if (appendTarget) {
+    const appended = await appendToExistingNote({
+      notesRoot: settings.aiToMd.notesRoot,
+      notesIndex: index,
+      metadata,
+      sourceFiles: [],
+      extractedText: text,
+      related,
+      userDescription: text,
+      targetNotePath: appendTarget
+    });
+    if (appended.ok && appended.notePath) {
+      onProgress({ itemId: 'text', stage: 'done', notePath: appended.notePath });
+      return { ok: true, notePath: appended.notePath };
+    }
+  }
+
+  const created = await writeNewNote({
+    notesRoot: settings.aiToMd.notesRoot,
+    notesCategory: settings.aiToMd.notesCategory,
+    metadata,
+    sourceFiles: [],
+    extractedText: text,
+    related,
+    userDescription: text
+  });
+
+  if (!created.ok || !created.notePath) {
+    onProgress({ itemId: 'text', stage: 'error', error: created.error || 'Failed to write note' });
+    return { ok: false, error: created.error || 'Failed to write note' };
+  }
+
+  onProgress({ itemId: 'text', stage: 'done', notePath: created.notePath });
   return { ok: true, notePath: created.notePath };
 }

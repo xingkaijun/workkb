@@ -1,5 +1,5 @@
-import { contextBridge, ipcRenderer } from 'electron';
-import { AiProgressEvent, AppSettings, DropItem, DropResult } from '../main/types';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type { AiProgressEvent, AppSettings, DropItem, DropResult } from '../main/types';
 
 type ApiResponse<T> = {
   ok: boolean;
@@ -8,17 +8,48 @@ type ApiResponse<T> = {
 };
 
 const api = {
+  // Files
   pickFiles: (): Promise<ApiResponse<string[]>> => ipcRenderer.invoke('dropper:pick-files'),
   pickDestination: (): Promise<ApiResponse<string>> => ipcRenderer.invoke('dropper:pick-destination'),
   toItems: (filePaths: string[]): Promise<ApiResponse<DropItem[]>> => ipcRenderer.invoke('dropper:to-items', filePaths),
-  loadSettings: (): Promise<ApiResponse<AppSettings>> => ipcRenderer.invoke('settings:load'),
-  saveSettings: (settings: AppSettings): Promise<ApiResponse<AppSettings>> => ipcRenderer.invoke('settings:save', settings),
   runDrop: (items: DropItem[], settings: AppSettings): Promise<ApiResponse<DropResult[]>> =>
     ipcRenderer.invoke('dropper:run', { items, settings }),
 
-  processAi: (item: DropItem, settings: AppSettings): Promise<ApiResponse<{ notePath: string }>> =>
-    ipcRenderer.invoke('ai:process-item', { item, settings }),
+  // Get real file path from dropped File object (Electron webUtils)
+  getPathForFile: (file: File): string => {
+    try {
+      return webUtils.getPathForFile(file);
+    } catch {
+      return '';
+    }
+  },
 
+  // Settings
+  loadSettings: (): Promise<ApiResponse<AppSettings>> => ipcRenderer.invoke('settings:load'),
+  saveSettings: (settings: AppSettings): Promise<ApiResponse<AppSettings>> => ipcRenderer.invoke('settings:save', settings),
+
+  // AI processing
+  processAi: (
+    item: DropItem,
+    settings: AppSettings,
+    userDescription?: string,
+    appendTarget?: string
+  ): Promise<ApiResponse<{ notePath: string }>> =>
+    ipcRenderer.invoke('ai:process-item', { item, settings, userDescription, appendTarget }),
+
+  // Text-only (no file) AI processing
+  processTextOnly: (
+    text: string,
+    settings: AppSettings,
+    appendTarget?: string
+  ): Promise<ApiResponse<{ notePath: string }>> =>
+    ipcRenderer.invoke('ai:process-text-only', { text, settings, appendTarget }),
+
+  // Notes search
+  searchNotes: (query: string): Promise<ApiResponse<{ title: string; path: string }[]>> =>
+    ipcRenderer.invoke('notes:search', query),
+
+  // AI progress events
   onAiProgress: (cb: (ev: AiProgressEvent) => void): (() => void) => {
     const handler = (_event: unknown, ev: AiProgressEvent) => cb(ev);
     ipcRenderer.on('ai:progress', handler);

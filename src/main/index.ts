@@ -3,8 +3,9 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { DEFAULT_SETTINGS } from './defaults';
 import { dropFiles, toDropItems } from './dropper';
 import { loadSettings, saveSettings } from './settings';
-import { processAiToMd } from './ai/pipeline';
-import { ApiResponse, AiProgressEvent, AppSettings, DropItem, DropResult } from './types';
+import { processAiToMd, processTextOnlyToMd } from './ai/pipeline';
+import { buildNotesIndex, findBestMatch } from './ai/notesIndex';
+import type { ApiResponse, AiProgressEvent, AppSettings, DropItem, DropResult } from './types';
 
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
 
@@ -22,7 +23,8 @@ function createWindow(): void {
     webPreferences: {
       preload: getPreloadPath(),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      sandbox: false
     }
   });
 
@@ -47,6 +49,7 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
+// ── File Picking ──
 ipcMain.handle('dropper:pick-files', async (): Promise<ApiResponse<string[]>> => {
   const { canceled, filePaths } = await dialog.showOpenDialog({
     title: 'Select files',
@@ -74,6 +77,7 @@ ipcMain.handle('dropper:to-items', async (_event, filePaths: string[]): Promise<
   }
 });
 
+// ── Settings ──
 ipcMain.handle('settings:load', async (): Promise<ApiResponse<AppSettings>> => {
   try {
     const settings = await loadSettings();
@@ -92,6 +96,7 @@ ipcMain.handle('settings:save', async (_event, payload: AppSettings): Promise<Ap
   }
 });
 
+// ── Drop Files ──
 ipcMain.handle(
   'dropper:run',
   async (_event, payload: { items: DropItem[]; settings: AppSettings }): Promise<ApiResponse<DropResult[]>> => {
@@ -117,10 +122,13 @@ ipcMain.handle(
   }
 );
 
-// AI→MD pipeline: push progress via IPC events
+// ── AI Processing (with files) ──
 ipcMain.handle(
   'ai:process-item',
-  async (_event, payload: { item: DropItem; settings: AppSettings }): Promise<ApiResponse<{ notePath: string }>> => {
+  async (
+    _event,
+    payload: { item: DropItem; settings: AppSettings; userDescription?: string; appendTarget?: string }
+  ): Promise<ApiResponse<{ notePath: string }>> => {
     const safeSettings: AppSettings = {
       ...DEFAULT_SETTINGS,
       ...payload.settings,
@@ -135,7 +143,6 @@ ipcMain.handle(
     };
 
     const send = (ev: AiProgressEvent): void => {
-      // forward to renderer
       try {
         const win = BrowserWindow.getAllWindows()[0];
         win?.webContents.send('ai:progress', ev);
@@ -149,7 +156,9 @@ ipcMain.handle(
       const res = await processAiToMd({
         item: payload.item,
         settings: safeSettings,
-        onProgress: send
+        onProgress: send,
+        userDescription: payload.userDescription,
+        appendTarget: payload.appendTarget
       });
       if (!res.ok) return { ok: false, error: res.error };
       return { ok: true, data: { notePath: res.notePath } };
@@ -157,6 +166,76 @@ ipcMain.handle(
       const msg = error instanceof Error ? error.message : 'AI processing failed';
       send({ itemId: payload.item.id, stage: 'error', error: msg });
       return { ok: false, error: msg };
+    }
+  }
+);
+
+// ── AI Processing (text only, no file) ──
+ipcMain.handle(
+  'ai:process-text-only',
+  async (
+    _event,
+    payload: { text: string; settings: AppSettings; appendTarget?: string }
+  ): Promise<ApiResponse<{ notePath: string }>> => {
+    const safeSettings: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      ...payload.settings,
+      aiToMd: {
+        ...DEFAULT_SETTINGS.aiToMd,
+        ...(payload.settings?.aiToMd ?? {}),
+        openai: {
+          ...DEFAULT_SETTINGS.aiToMd.openai,
+          ...(payload.settings?.aiToMd?.openai ?? {})
+        }
+      }
+    };
+
+    const send = (ev: AiProgressEvent): void => {
+      try {
+        const win = BrowserWindow.getAllWindows()[0];
+        win?.webContents.send('ai:progress', ev);
+      } catch {
+        // ignore
+      }
+    };
+
+    try {
+      const fakeId = 'text-only-' + Date.now();
+      send({ itemId: fakeId, stage: 'pending' });
+      const res = await processTextOnlyToMd({
+        text: payload.text,
+        settings: safeSettings,
+        onProgress: (ev) => send({ ...ev, itemId: fakeId }),
+        appendTarget: payload.appendTarget
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      return { ok: true, data: { notePath: res.notePath } };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Text processing failed' };
+    }
+  }
+);
+
+// ── Notes Search ──
+ipcMain.handle(
+  'notes:search',
+  async (_event, query: string): Promise<ApiResponse<{ title: string; path: string }[]>> => {
+    try {
+      const settings = await loadSettings();
+      const notesRoot = settings.aiToMd?.notesRoot;
+      if (!notesRoot) return { ok: true, data: [] };
+
+      const index = await buildNotesIndex(notesRoot);
+      const q = query.trim().toLowerCase();
+      if (!q) return { ok: true, data: [] };
+
+      const matches = index
+        .filter((e) => e.title.toLowerCase().includes(q))
+        .slice(0, 20)
+        .map((e) => ({ title: e.title, path: e.absPath }));
+      return { ok: true, data: matches };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Search failed' };
     }
   }
 );

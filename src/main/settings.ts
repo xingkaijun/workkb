@@ -36,7 +36,11 @@ function sanitizeSettings(input: Partial<AppSettings> | undefined): AppSettings 
         temperature:
           typeof rawAi?.openai?.temperature === 'number' && Number.isFinite(rawAi.openai.temperature)
             ? rawAi.openai.temperature
-            : DEFAULT_SETTINGS.aiToMd.openai.temperature
+            : DEFAULT_SETTINGS.aiToMd.openai.temperature,
+        endpointMode:
+          rawAi?.openai?.endpointMode === 'auto' || rawAi?.openai?.endpointMode === 'responses' || rawAi?.openai?.endpointMode === 'chat_completions'
+            ? rawAi.openai.endpointMode
+            : DEFAULT_SETTINGS.aiToMd.openai.endpointMode
       },
       maxCharsForAi:
         typeof rawAi?.maxCharsForAi === 'number' && Number.isFinite(rawAi.maxCharsForAi)

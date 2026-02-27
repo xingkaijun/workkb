@@ -31,11 +31,14 @@ export interface DropResult {
   };
 }
 
+export type OpenAiEndpointMode = 'auto' | 'responses' | 'chat_completions';
+
 export interface OpenAiSettings {
   baseUrl: string; // e.g. https://api.6666996.xyz/v1
   model: string; // e.g. gpt-5.3-codex
   apiKey: string; // stored locally in Electron userData
   temperature: number;
+  endpointMode: OpenAiEndpointMode;
 }
 
 export interface AiToMdSettings {

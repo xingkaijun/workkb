@@ -1,9 +1,96 @@
-import type { OpenAiSettings } from '../types';
+import type { OpenAiEndpointMode, OpenAiSettings } from '../types';
 
 export type OpenAiChatMessage = {
   role: 'system' | 'user' | 'assistant';
   content: string;
 };
+
+type CallOk<T> = { ok: true; data: T };
+type CallErr = { ok: false; error: string };
+
+type EndpointKind = 'responses' | 'chat_completions';
+
+type EndpointAttempt = {
+  kind: EndpointKind;
+  url: string;
+  body: any;
+};
+
+function normalizeBaseUrl(input: string): string {
+  const trimmed = (input || '').trim();
+  return trimmed.replace(/\/$/, '');
+}
+
+function buildAttempts(baseUrl: string, settings: OpenAiSettings, params: { messages: OpenAiChatMessage[]; temperature?: number }): EndpointAttempt[] {
+  const temp = params.temperature ?? settings.temperature;
+
+  const responsesAttempt: EndpointAttempt = {
+    kind: 'responses',
+    url: `${baseUrl}/responses`,
+    body: {
+      model: settings.model,
+      input: params.messages.map((m) => ({ role: m.role, content: m.content })),
+      // JSON mode (not JSON schema). Keep behavior: still parse JSON ourselves.
+      text: { format: { type: 'json_object' } },
+      temperature: temp
+    }
+  };
+
+  const chatAttempt: EndpointAttempt = {
+    kind: 'chat_completions',
+    url: `${baseUrl}/chat/completions`,
+    body: {
+      model: settings.model,
+      temperature: temp,
+      messages: params.messages,
+      response_format: { type: 'json_object' }
+    }
+  };
+
+  const mode: OpenAiEndpointMode = settings.endpointMode ?? 'auto';
+  if (mode === 'responses') return [responsesAttempt];
+  if (mode === 'chat_completions') return [chatAttempt];
+  // auto
+  return [responsesAttempt, chatAttempt];
+}
+
+function shouldFallback(res: Response, bodyText: string): boolean {
+  // Only fallback for "endpoint not supported" flavors; keep other errors as-is.
+  if (res.status === 404 || res.status === 501) return true;
+  if (res.status === 400 || res.status === 405) {
+    const t = (bodyText || '').toLowerCase();
+    if (t.includes('not implemented')) return true;
+    if (t.includes('unknown endpoint')) return true;
+    if (t.includes('unsupported')) return true;
+    if (t.includes('invalid url')) return true;
+    if (t.includes('unrecognized request url')) return true;
+  }
+  return false;
+}
+
+function extractTextFromResponsesJson(json: any): string | undefined {
+  // Responses API output is an array of items; pull first output_text.text.
+  const output = json?.output;
+  if (!Array.isArray(output)) return undefined;
+
+  let out = '';
+  for (const item of output) {
+    if (item?.type !== 'message') continue;
+    const content = item?.content;
+    if (!Array.isArray(content)) continue;
+    for (const c of content) {
+      if (c?.type === 'output_text' && typeof c?.text === 'string') {
+        out += c.text;
+      }
+      if (c?.type === 'refusal' && typeof c?.refusal === 'string') {
+        // Prefer surfacing refusals as errors.
+        return '';
+      }
+    }
+  }
+
+  return out;
+}
 
 export async function callOpenAiJson<T>(
   settings: OpenAiSettings,
@@ -13,47 +100,76 @@ export async function callOpenAiJson<T>(
     responseSchemaHint?: string;
     signal?: AbortSignal;
   }
-): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
-  const baseUrl = (settings.baseUrl || '').replace(/\/$/, '');
+): Promise<CallOk<T> | CallErr> {
+  const baseUrl = normalizeBaseUrl(settings.baseUrl);
   if (!baseUrl) return { ok: false, error: 'OpenAI baseUrl is empty' };
   if (!settings.apiKey) return { ok: false, error: 'OpenAI apiKey is empty (configure in Settings)' };
 
-  const url = `${baseUrl}/chat/completions`;
+  const attempts = buildAttempts(baseUrl, settings, { messages: params.messages, temperature: params.temperature });
+  let lastErr: string | undefined;
 
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${settings.apiKey}`
-      },
-      body: JSON.stringify({
-        model: settings.model,
-        temperature: params.temperature ?? settings.temperature,
-        messages: params.messages,
-        response_format: { type: 'json_object' }
-      }),
-      signal: params.signal
-    });
-
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      return { ok: false, error: `OpenAI HTTP ${res.status}: ${text.slice(0, 400)}` };
-    }
-
-    const json = (await res.json()) as any;
-    const content = json?.choices?.[0]?.message?.content;
-    if (typeof content !== 'string' || !content.trim()) {
-      return { ok: false, error: 'OpenAI response missing choices[0].message.content' };
-    }
+  for (let i = 0; i < attempts.length; i++) {
+    const a = attempts[i]!;
 
     try {
-      const data = JSON.parse(content) as T;
-      return { ok: true, data };
+      const res = await fetch(a.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${settings.apiKey}`
+        },
+        body: JSON.stringify(a.body),
+        signal: params.signal
+      });
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        const err = `OpenAI ${a.kind} HTTP ${res.status}: ${text.slice(0, 400)}`;
+
+        // If auto mode (multiple attempts), only fallback for endpoint-not-supported-like errors.
+        const moreAttempts = i < attempts.length - 1;
+        if (moreAttempts && shouldFallback(res, text)) {
+          lastErr = err;
+          continue;
+        }
+
+        return { ok: false, error: err };
+      }
+
+      const json = (await res.json()) as any;
+
+      let content: string | undefined;
+      if (a.kind === 'chat_completions') {
+        content = json?.choices?.[0]?.message?.content;
+      } else {
+        content = extractTextFromResponsesJson(json);
+      }
+
+      if (typeof content !== 'string' || !content.trim()) {
+        // If responses endpoint returns empty/unknown structure, allow fallback in auto.
+        const moreAttempts = i < attempts.length - 1;
+        if (moreAttempts && a.kind === 'responses') {
+          lastErr = 'OpenAI responses response missing output_text';
+          continue;
+        }
+        return { ok: false, error: a.kind === 'responses' ? 'OpenAI responses response missing output_text' : 'OpenAI response missing choices[0].message.content' };
+      }
+
+      try {
+        const data = JSON.parse(content) as T;
+        return { ok: true, data };
+      } catch (error) {
+        return {
+          ok: false,
+          error: `Failed to parse JSON from model content: ${error instanceof Error ? error.message : 'unknown'}`
+        };
+      }
     } catch (error) {
-      return { ok: false, error: `Failed to parse JSON from model content: ${error instanceof Error ? error.message : 'unknown'}` };
+      lastErr = error instanceof Error ? error.message : 'OpenAI request failed';
+      // network failures shouldn't fallback to another endpoint; just break.
+      break;
     }
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'OpenAI request failed' };
   }
+
+  return { ok: false, error: lastErr || 'OpenAI request failed' };
 }
