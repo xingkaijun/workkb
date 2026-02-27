@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "moduleResolution": "Node",
+    "module": "CommonJS",
+    "lib": ["ES2022"],
+    "types": ["node", "electron"]
+  },
+  "include": ["src/main", "src/preload"]
+}
