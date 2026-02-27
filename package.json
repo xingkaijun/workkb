@@ -18,7 +18,7 @@
     "build:main": "esbuild src/main/index.ts --bundle --platform=node --external:electron --outfile=dist-electron/main/index.js",
     "build:preload": "esbuild src/preload/index.ts --bundle --platform=node --external:electron --outfile=dist-electron/preload/index.js",
     "package:win": "npm run build && electron-builder --win nsis",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit -p tsconfig.renderer.json && tsc --noEmit -p tsconfig.electron.json"
   },
   "build": {
     "appId": "com.workkb.dropper",
@@ -44,10 +44,15 @@
     }
   },
   "dependencies": {
+    "fast-fuzzy": "^1.12.0",
+    "js-yaml": "^4.1.1",
+    "mammoth": "^1.11.0",
+    "pdf-parse": "^2.4.5",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",

@@ -9,6 +9,7 @@
 - [x] 6. Activity log and error handling UX
 - [x] 7. Packaging for Windows (electron-builder)
 - [x] 8. Docs and final verification
+- [ ] 9. AI→Markdown pipeline (extract → AI metadata → write/append note → internal links)
 
 ## Updates
 - 2026-02-27: Initialized progress tracker and milestone plan (fallback because original spec was not found in repository).
@@ -20,3 +21,15 @@
 - 2026-02-27: Milestone 6 complete. Added activity log, success/error states, and user-facing validation messaging.
 - 2026-02-27: Milestone 7 complete. Configured Windows packaging via electron-builder (`npm run package:win`).
 - 2026-02-27: Milestone 8 complete. Added README and attempted install/typecheck/build verification; dependency install timed out in this restricted environment.
+
+- 2026-02-27: Started Milestone 9 (AI→Markdown). Added:
+  - AI settings in AppSettings (toggle, notesRoot/category, appendMode, OpenAI baseUrl/model/apiKey/temperature).
+  - Main-process AI pipeline modules under `src/main/ai/`:
+    - text extraction: DOCX via `mammoth`, PDF via `pdf-parse`.
+    - OpenAI-compatible client (chat/completions, JSON-only output).
+    - notes index builder (scan existing .md) + basic matching.
+    - markdown writer (new note or append existing; YAML frontmatter; Related links section).
+  - IPC wiring: `ai:process-item` + progress events (`ai:progress`).
+  - Renderer UI: settings panel for AI config + per-file status column.
+  - Typecheck now runs against both renderer and electron tsconfigs (`npm run typecheck`).
+  - NOTE: API calls will still fail until a valid API key is configured; pipeline is implemented to surface that as a user-facing error without crashing.

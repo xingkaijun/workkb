@@ -1,5 +1,14 @@
 export type DropStatus = 'pending' | 'ok' | 'error';
 
+export type AiStage =
+  | 'pending'
+  | 'extracting'
+  | 'ai_processing'
+  | 'indexing_notes'
+  | 'writing_note'
+  | 'done'
+  | 'error';
+
 export interface DropItem {
   id: string;
   sourcePath: string;
@@ -14,12 +23,51 @@ export interface DropResult {
   targetPath?: string;
   status: DropStatus;
   message: string;
+  ai?: {
+    enabled: boolean;
+    stage?: AiStage;
+    notePath?: string;
+    error?: string;
+  };
+}
+
+export interface OpenAiSettings {
+  baseUrl: string; // e.g. https://api.6666996.xyz/v1
+  model: string; // e.g. gpt-5.3-codex
+  apiKey: string; // stored locally in Electron userData
+  temperature: number;
+}
+
+export interface AiToMdSettings {
+  enabled: boolean;
+  notesRoot: string;
+  notesCategory: string; // subfolder under notesRoot
+  appendMode: 'new' | 'append-existing' | 'ask';
+  openai: OpenAiSettings;
+  maxCharsForAi: number;
 }
 
 export interface AppSettings {
   destinationDir: string;
   dateFolderMode: 'day' | 'month' | 'none';
   preserveFilename: boolean;
+  aiToMd: AiToMdSettings;
+}
+
+export interface AiNoteMetadata {
+  title: string;
+  summary: string;
+  tags: string[];
+  fixed_fields: Record<string, string>;
+  suggested_links: string[];
+}
+
+export interface AiProgressEvent {
+  itemId: string;
+  stage: AiStage;
+  message?: string;
+  notePath?: string;
+  error?: string;
 }
 
 export interface ApiResponse<T> {

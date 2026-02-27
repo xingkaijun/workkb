@@ -1,10 +1,23 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { AppSettings, DropItem, DropResult } from '../../main/types';
+import type { AiProgressEvent, AppSettings, DropItem, DropResult } from '../../main/types';
 
 const defaultSettings: AppSettings = {
   destinationDir: '',
   dateFolderMode: 'day',
-  preserveFilename: true
+  preserveFilename: true,
+  aiToMd: {
+    enabled: false,
+    notesRoot: '',
+    notesCategory: 'WorkKB/Inbox',
+    appendMode: 'new',
+    openai: {
+      baseUrl: 'https://api.6666996.xyz/v1',
+      model: 'gpt-5.3-codex',
+      apiKey: '',
+      temperature: 0.2
+    },
+    maxCharsForAi: 24000
+  }
 };
 
 function bytes(n: number): string {
@@ -18,6 +31,7 @@ export function App(): JSX.Element {
   const [settings, setSettings] = useState<AppSettings>(defaultSettings);
   const [items, setItems] = useState<DropItem[]>([]);
   const [results, setResults] = useState<DropResult[]>([]);
+  const [aiStatus, setAiStatus] = useState<Record<string, { stage: string; message?: string; notePath?: string; error?: string }>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -26,6 +40,20 @@ export function App(): JSX.Element {
       const res = await window.workkb.loadSettings();
       if (res.ok && res.data) setSettings(res.data);
     })();
+
+    const off = window.workkb.onAiProgress((ev: AiProgressEvent) => {
+      setAiStatus((prev) => ({
+        ...prev,
+        [ev.itemId]: {
+          stage: ev.stage,
+          message: ev.message,
+          notePath: ev.notePath,
+          error: ev.error
+        }
+      }));
+    });
+
+    return () => off();
   }, []);
 
   const totalSize = useMemo(() => items.reduce((acc, item) => acc + item.sizeBytes, 0), [items]);
@@ -84,14 +112,29 @@ export function App(): JSX.Element {
 
     setBusy(true);
     const res = await window.workkb.runDrop(items, settings);
-    setBusy(false);
 
     if (!res.ok || !res.data) {
+      setBusy(false);
       setError(res.error ?? 'Drop failed');
       return;
     }
 
     setResults(res.data);
+
+    // Optional AI→MD pass (non-blocking UI updates via ai:progress events)
+    if (settings.aiToMd?.enabled) {
+      for (const item of items) {
+        setAiStatus((prev) => ({ ...prev, [item.id]: { stage: 'pending' } }));
+        // fire-and-forget per file
+        void window.workkb.processAi(item, settings).then((r) => {
+          if (!r.ok) {
+            setAiStatus((prev) => ({ ...prev, [item.id]: { stage: 'error', error: r.error ?? 'AI failed' } }));
+          }
+        });
+      }
+    }
+
+    setBusy(false);
   }
 
   return (
@@ -108,7 +151,9 @@ export function App(): JSX.Element {
         }}
         onDrop={(e) => {
           e.preventDefault();
-          const paths = Array.from(e.dataTransfer.files).map((f) => f.path).filter(Boolean);
+          const paths = Array.from(e.dataTransfer.files)
+            .map((f) => (f as unknown as { path?: string }).path)
+            .filter(Boolean) as string[];
           void addPaths(paths);
         }}
       >
@@ -150,6 +195,118 @@ export function App(): JSX.Element {
             Preserve filename
           </label>
         </div>
+
+        <h2 style={{ marginTop: 16 }}>AI → Markdown</h2>
+        <div className="row">
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={Boolean(settings.aiToMd?.enabled)}
+              onChange={(e) => void updateSettings({ ...settings, aiToMd: { ...settings.aiToMd, enabled: e.target.checked } })}
+            />
+            Enable AI processing
+          </label>
+        </div>
+        <div className="row">
+          <label style={{ flex: 1 }}>
+            Notes Root
+            <input
+              type="text"
+              value={settings.aiToMd?.notesRoot ?? ''}
+              placeholder="e.g. /mnt/kjxing/mobile"
+              onChange={(e) => void updateSettings({ ...settings, aiToMd: { ...settings.aiToMd, notesRoot: e.target.value } })}
+            />
+          </label>
+          <label style={{ flex: 1 }}>
+            Category
+            <input
+              type="text"
+              value={settings.aiToMd?.notesCategory ?? ''}
+              placeholder="WorkKB/Inbox"
+              onChange={(e) =>
+                void updateSettings({ ...settings, aiToMd: { ...settings.aiToMd, notesCategory: e.target.value } })
+              }
+            />
+          </label>
+        </div>
+        <div className="row">
+          <label>
+            Append Mode
+            <select
+              value={settings.aiToMd?.appendMode ?? 'new'}
+              onChange={(e) => void updateSettings({ ...settings, aiToMd: { ...settings.aiToMd, appendMode: e.target.value as any } })}
+            >
+              <option value="new">New note</option>
+              <option value="append-existing">Append existing</option>
+              <option value="ask">Ask (defaults to new)</option>
+            </select>
+          </label>
+        </div>
+        <div className="row">
+          <label style={{ flex: 1 }}>
+            OpenAI Base URL
+            <input
+              type="text"
+              value={settings.aiToMd?.openai?.baseUrl ?? ''}
+              placeholder="https://api.6666996.xyz/v1"
+              onChange={(e) =>
+                void updateSettings({
+                  ...settings,
+                  aiToMd: { ...settings.aiToMd, openai: { ...settings.aiToMd.openai, baseUrl: e.target.value } }
+                })
+              }
+            />
+          </label>
+          <label style={{ flex: 1 }}>
+            Model
+            <input
+              type="text"
+              value={settings.aiToMd?.openai?.model ?? ''}
+              placeholder="gpt-5.3-codex"
+              onChange={(e) =>
+                void updateSettings({
+                  ...settings,
+                  aiToMd: { ...settings.aiToMd, openai: { ...settings.aiToMd.openai, model: e.target.value } }
+                })
+              }
+            />
+          </label>
+        </div>
+        <div className="row">
+          <label style={{ flex: 1 }}>
+            API Key
+            <input
+              type="password"
+              value={settings.aiToMd?.openai?.apiKey ?? ''}
+              placeholder="(stored locally)"
+              onChange={(e) =>
+                void updateSettings({
+                  ...settings,
+                  aiToMd: { ...settings.aiToMd, openai: { ...settings.aiToMd.openai, apiKey: e.target.value } }
+                })
+              }
+            />
+          </label>
+          <label style={{ width: 160 }}>
+            Temperature
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              max="2"
+              value={settings.aiToMd?.openai?.temperature ?? 0.2}
+              onChange={(e) =>
+                void updateSettings({
+                  ...settings,
+                  aiToMd: {
+                    ...settings.aiToMd,
+                    openai: { ...settings.aiToMd.openai, temperature: Number(e.target.value) }
+                  }
+                })
+              }
+            />
+          </label>
+        </div>
       </section>
 
       <section className="files card">
@@ -171,22 +328,32 @@ export function App(): JSX.Element {
                 </tr>
               </thead>
               <tbody>
-                {items.map((item) => (
-                  <tr key={item.id}>
-                    <td>{item.name + item.ext}</td>
-                    <td>{bytes(item.sizeBytes)}</td>
-                    <td>{item.sourcePath}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="ghost"
-                        onClick={() => setItems(items.filter((x) => x.id !== item.id))}
-                      >
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {items.map((item) => {
+                  const s = aiStatus[item.id];
+                  return (
+                    <tr key={item.id}>
+                      <td>{item.name + item.ext}</td>
+                      <td>{bytes(item.sizeBytes)}</td>
+                      <td>{item.sourcePath}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        {settings.aiToMd?.enabled ? (
+                          <span style={{ marginRight: 8 }}>
+                            {s?.stage ? s.stage : '—'}
+                            {s?.notePath ? ' ✓' : ''}
+                            {s?.error ? ` (${s.error})` : ''}
+                          </span>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="ghost"
+                          onClick={() => setItems(items.filter((x) => x.id !== item.id))}
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}

@@ -3,7 +3,8 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { DEFAULT_SETTINGS } from './defaults';
 import { dropFiles, toDropItems } from './dropper';
 import { loadSettings, saveSettings } from './settings';
-import { ApiResponse, AppSettings, DropItem, DropResult } from './types';
+import { processAiToMd } from './ai/pipeline';
+import { ApiResponse, AiProgressEvent, AppSettings, DropItem, DropResult } from './types';
 
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
 
@@ -95,14 +96,67 @@ ipcMain.handle(
   'dropper:run',
   async (_event, payload: { items: DropItem[]; settings: AppSettings }): Promise<ApiResponse<DropResult[]>> => {
     try {
-      const safeSettings = {
+      const safeSettings: AppSettings = {
         ...DEFAULT_SETTINGS,
-        ...payload.settings
+        ...payload.settings,
+        aiToMd: {
+          ...DEFAULT_SETTINGS.aiToMd,
+          ...(payload.settings?.aiToMd ?? {}),
+          openai: {
+            ...DEFAULT_SETTINGS.aiToMd.openai,
+            ...(payload.settings?.aiToMd?.openai ?? {})
+          }
+        }
       };
+
       const results = await dropFiles(payload.items, safeSettings);
       return { ok: true, data: results };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : 'Drop operation failed' };
+    }
+  }
+);
+
+// AI→MD pipeline: push progress via IPC events
+ipcMain.handle(
+  'ai:process-item',
+  async (_event, payload: { item: DropItem; settings: AppSettings }): Promise<ApiResponse<{ notePath: string }>> => {
+    const safeSettings: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      ...payload.settings,
+      aiToMd: {
+        ...DEFAULT_SETTINGS.aiToMd,
+        ...(payload.settings?.aiToMd ?? {}),
+        openai: {
+          ...DEFAULT_SETTINGS.aiToMd.openai,
+          ...(payload.settings?.aiToMd?.openai ?? {})
+        }
+      }
+    };
+
+    const send = (ev: AiProgressEvent): void => {
+      // forward to renderer
+      try {
+        const win = BrowserWindow.getAllWindows()[0];
+        win?.webContents.send('ai:progress', ev);
+      } catch {
+        // ignore
+      }
+    };
+
+    try {
+      send({ itemId: payload.item.id, stage: 'pending' });
+      const res = await processAiToMd({
+        item: payload.item,
+        settings: safeSettings,
+        onProgress: send
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      return { ok: true, data: { notePath: res.notePath } };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'AI processing failed';
+      send({ itemId: payload.item.id, stage: 'error', error: msg });
+      return { ok: false, error: msg };
     }
   }
 );
