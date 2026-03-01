@@ -41,29 +41,56 @@ export function App(): JSX.Element {
     if (res.ok && res.data) setSettings(res.data);
   }
 
-  if (page === 'settings') {
-    return (
-      <div className="shell">
-        <div className="topbar">
-          <div className="topbar-title">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: 22, height: 22, color: 'var(--primary)' }}>
-              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-            </svg>
-            设置
-          </div>
-        </div>
-        <div className="page">
-          <SettingsPage settings={settings} onBack={() => setPage('work')} onUpdateSettings={updateSettings} />
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <WorkPage
-      settings={settings}
-      onOpenSettings={() => setPage('settings')}
-      onUpdateSettings={updateSettings}
-    />
+    <div className="app-shell">
+      {/* 顶部标题栏 */}
+      <header className="topbar">
+        <div className="topbar-left">
+          <div className="app-logo">
+            <svg viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="1" y="1" width="5.5" height="5.5" rx="1.5" fill="white" opacity="0.95" />
+              <rect x="7.5" y="1" width="5.5" height="5.5" rx="1.5" fill="white" opacity="0.65" />
+              <rect x="1" y="7.5" width="5.5" height="5.5" rx="1.5" fill="white" opacity="0.65" />
+              <rect x="7.5" y="7.5" width="5.5" height="5.5" rx="1.5" fill="white" opacity="0.35" />
+            </svg>
+          </div>
+          <span className="app-title">Work<span>KB</span>Dropper</span>
+        </div>
+        <div className="topbar-right">
+          <button
+            className="icon-btn"
+            title={page === 'settings' ? '返回' : '设置'}
+            onClick={() => setPage(page === 'settings' ? 'work' : 'settings')}
+          >
+            {page === 'settings' ? (
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <path d="M13 7H1M7 1L1 7l6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            ) : (
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                <circle cx="7" cy="7" r="2" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M7 1v1.5M7 11.5V13M13 7h-1.5M2.5 7H1M11.2 2.8l-1.06 1.06M3.86 10.14L2.8 11.2M11.2 11.2l-1.06-1.06M3.86 3.86L2.8 2.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              </svg>
+            )}
+          </button>
+        </div>
+      </header>
+
+      {/* 路由内容区 */}
+      <div className="page-wrapper">
+        <WorkPage
+          settings={settings}
+          onOpenSettings={() => setPage('settings')}
+          onUpdateSettings={updateSettings}
+          isActive={page === 'work'}
+        />
+        <SettingsPage
+          settings={settings}
+          onBack={() => setPage('work')}
+          onUpdateSettings={updateSettings}
+          isActive={page === 'settings'}
+        />
+      </div>
+    </div>
   );
 }

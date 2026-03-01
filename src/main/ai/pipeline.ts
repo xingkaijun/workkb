@@ -84,11 +84,11 @@ export async function processAiToMd(params: {
     // Non-fatal: continue without attachment archival
   }
 
-  onProgress({ itemId: item.id, stage: 'extracting' });
+  onProgress({ itemId: item.id, stage: 'extracting', message: `正在提取文件内容 (${item.ext.replace('.', '').toUpperCase()})…` });
   const extracted = await extractTextFromFile(item.sourcePath);
   const text = extracted.text || '';
 
-  onProgress({ itemId: item.id, stage: 'ai_processing' });
+  onProgress({ itemId: item.id, stage: 'ai_processing', message: '正在调用 AI 生成摘要和元数据…' });
 
   // Read rule.md for AI behavior instructions
   const ruleContent = await readRuleFile(settings.aiToMd.notesRoot);
@@ -110,11 +110,11 @@ export async function processAiToMd(params: {
     metadata = normalizeMetadata(aiRes.data, item.name || 'Untitled');
   }
 
-  onProgress({ itemId: item.id, stage: 'indexing_notes' });
+  onProgress({ itemId: item.id, stage: 'indexing_notes', message: '正在索引已有笔记，匹配相关链接…' });
   const index = await buildNotesIndex(settings.aiToMd.notesRoot);
   const related = pickRelated(index, metadata.suggested_links);
 
-  onProgress({ itemId: item.id, stage: 'writing_note' });
+  onProgress({ itemId: item.id, stage: 'writing_note', message: '正在生成 Markdown 笔记并写入文件…' });
 
   // If appendTarget is specified, append to that specific note
   if (appendTarget) {
@@ -129,7 +129,7 @@ export async function processAiToMd(params: {
       targetNotePath: appendTarget
     });
     if (appended.ok && appended.notePath) {
-      onProgress({ itemId: item.id, stage: 'done', notePath: appended.notePath });
+      onProgress({ itemId: item.id, stage: 'done', notePath: appended.notePath, message: '处理完成' });
       return { ok: true, notePath: appended.notePath };
     }
   }
@@ -146,11 +146,11 @@ export async function processAiToMd(params: {
   });
 
   if (!created.ok || !created.notePath) {
-    onProgress({ itemId: item.id, stage: 'error', error: created.error || 'Failed to write note' });
+    onProgress({ itemId: item.id, stage: 'error', error: created.error || 'Failed to write note', message: '写入失败' });
     return { ok: false, error: created.error || 'Failed to write note' };
   }
 
-  onProgress({ itemId: item.id, stage: 'done', notePath: created.notePath });
+  onProgress({ itemId: item.id, stage: 'done', notePath: created.notePath, message: '处理完成' });
   return { ok: true, notePath: created.notePath };
 }
 
@@ -164,7 +164,7 @@ export async function processTextOnlyToMd(params: {
   const { text, settings, onProgress, appendTarget } = params;
   if (!settings.aiToMd.notesRoot) return { ok: false, error: 'notesRoot is empty' };
 
-  onProgress({ itemId: 'text', stage: 'ai_processing' });
+  onProgress({ itemId: 'text', stage: 'ai_processing', message: '正在调用 AI 生成摘要和元数据…' });
 
   // Read rule.md for AI behavior instructions
   const ruleContent = await readRuleFile(settings.aiToMd.notesRoot);
@@ -184,11 +184,11 @@ export async function processTextOnlyToMd(params: {
     metadata = normalizeMetadata(aiRes.data, 'Untitled');
   }
 
-  onProgress({ itemId: 'text', stage: 'indexing_notes' });
+  onProgress({ itemId: 'text', stage: 'indexing_notes', message: '正在索引已有笔记，匹配相关链接…' });
   const index = await buildNotesIndex(settings.aiToMd.notesRoot);
   const related = pickRelated(index, metadata.suggested_links);
 
-  onProgress({ itemId: 'text', stage: 'writing_note' });
+  onProgress({ itemId: 'text', stage: 'writing_note', message: '正在生成 Markdown 笔记并写入文件…' });
 
   if (appendTarget) {
     const appended = await appendToExistingNote({
@@ -202,7 +202,7 @@ export async function processTextOnlyToMd(params: {
       targetNotePath: appendTarget
     });
     if (appended.ok && appended.notePath) {
-      onProgress({ itemId: 'text', stage: 'done', notePath: appended.notePath });
+      onProgress({ itemId: 'text', stage: 'done', notePath: appended.notePath, message: '处理完成' });
       return { ok: true, notePath: appended.notePath };
     }
   }
@@ -218,10 +218,10 @@ export async function processTextOnlyToMd(params: {
   });
 
   if (!created.ok || !created.notePath) {
-    onProgress({ itemId: 'text', stage: 'error', error: created.error || 'Failed to write note' });
+    onProgress({ itemId: 'text', stage: 'error', error: created.error || 'Failed to write note', message: '写入失败' });
     return { ok: false, error: created.error || 'Failed to write note' };
   }
 
-  onProgress({ itemId: 'text', stage: 'done', notePath: created.notePath });
+  onProgress({ itemId: 'text', stage: 'done', notePath: created.notePath, message: '处理完成' });
   return { ok: true, notePath: created.notePath };
 }

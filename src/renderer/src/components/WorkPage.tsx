@@ -5,6 +5,7 @@ interface Props {
   settings: AppSettings;
   onOpenSettings: () => void;
   onUpdateSettings: (s: AppSettings) => Promise<void>;
+  isActive: boolean;
 }
 
 function bytes(n: number): string {
@@ -29,7 +30,7 @@ function fileIconLabel(ext: string): string {
   return e.toUpperCase().slice(0, 4);
 }
 
-export function WorkPage({ settings, onOpenSettings, onUpdateSettings }: Props): JSX.Element {
+export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive }: Props): JSX.Element {
   const [items, setItems] = useState<DropItem[]>([]);
   const [results, setResults] = useState<DropResult[]>([]);
   const [aiStatus, setAiStatus] = useState<Record<string, { stage: string; message?: string; notePath?: string; error?: string }>>({});
@@ -186,221 +187,197 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings }: Props):
 
   const canGenerate = items.length > 0 || description.trim().length > 0;
 
+  const [logExpanded, setLogExpanded] = useState(false);
+
   return (
-    <div className="shell">
-      {/* Top Bar */}
-      <div className="topbar">
-        <div className="topbar-title">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+    <div className={`work-page ${isActive ? '' : 'hidden'}`} id="workPage">
+      {/* --- DROP ZONE --- */}
+      <div
+        className={`drop-zone ${dragOver ? 'drag-over' : ''}`}
+        id="dropZone"
+        onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(true); }}
+        onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(true); }}
+        onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(false); }}
+        onDrop={handleDrop}
+        onClick={() => void onSelectFiles()}
+      >
+        <div className="drop-icon-ring">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M12 3v12M8 11l4 4 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M4 17v1a3 3 0 003 3h10a3 3 0 003-3v-1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
-          WorkKB Dropper
         </div>
-        <div className="topbar-actions">
-          <button className="btn-icon" title="设置" onClick={onOpenSettings}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
-          </button>
+        <div className="drop-text">
+          <h3>{dragOver ? '松开以添加文件' : '拖放文件到此处'}</h3>
+          <p>支持 PDF、Word、图片等 · 或 <span>点击选择文件</span></p>
+        </div>
+        <div className="drop-filetags">
+          <span className="filetag">.pdf</span>
+          <span className="filetag">.docx</span>
+          <span className="filetag">.jpg</span>
+          <span className="filetag">.md</span>
         </div>
       </div>
 
-      {/* Page — Layout swapped: left=files+input, right=search+log */}
-      <div className="page">
-        <div className="work-layout">
-          {/* Left Column: drop zone + description + file list */}
-          <div className="work-left">
-            {/* Drop Zone */}
-            <div
-              className={`drop-zone${dragOver ? ' drag-over' : ''}`}
-              onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(true); }}
-              onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(true); }}
-              onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(false); }}
-              onDrop={handleDrop}
-              onClick={() => void onSelectFiles()}
-            >
-              <div className="drop-zone-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="17 8 12 3 7 8" />
-                  <line x1="12" y1="3" x2="12" y2="15" />
-                </svg>
-              </div>
-              <span className="drop-zone-label">{dragOver ? '松开以添加文件' : '拖放文件到此处'}</span>
-              <span className="drop-zone-hint">或点击选择文件 · 支持 DOCX, PDF, 图片, 文本</span>
-            </div>
+      {/* --- MAIN COLUMN --- */}
+      <div className="work-main">
+        <div>
+          <div className="field-label">AI 指示 / 附加笔记 {error && <span style={{ color: 'var(--red)', textTransform: 'none' }}> — {error}</span>}</div>
+          <textarea
+            className="desc-textarea"
+            placeholder="输入 AI 处理提示词、自定义指令，或直接粘贴长文本内容..."
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </div>
 
-            {/* Description */}
-            <div className="desc-box">
-              <label>描述 / 补充说明</label>
-              <textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder={"输入描述、笔记内容或补充说明...\n\n可以不添加文件，仅输入文字来生成笔记。"}
-              />
-            </div>
-
-            {/* File List — moved to left */}
-            <div className="file-list">
-              <div className="card">
-                <div className="card-header">
-                  <span className="card-title">文件列表</span>
-                  <span className="card-badge">{items.length} 个文件 · {bytes(totalSize)}</span>
-                </div>
-                <div className="file-scroll">
-                  {items.length === 0 ? (
-                    <div className="file-empty">
-                      <span>尚未添加文件</span>
-                      <span>拖放或点击上方区域添加</span>
-                    </div>
-                  ) : (
-                    items.map((item) => {
-                      const s = aiStatus[item.id];
-                      return (
-                        <div key={item.id} className="file-item animate-in">
-                          <div className={`file-icon ${fileIconClass(item.ext)}`}>
-                            {fileIconLabel(item.ext)}
-                          </div>
-                          <div className="file-info">
-                            <div className="file-name">{item.name}{item.ext}</div>
-                            <div className="file-meta">
-                              {bytes(item.sizeBytes)}
-                              {s?.stage ? ` · ${s.stage}` : ''}
-                              {s?.error ? ` · ⚠ ${s.error}` : ''}
-                              {s?.notePath ? ' · ✓' : ''}
-                            </div>
-                          </div>
-                          <button
-                            className="file-remove"
-                            onClick={() => setItems(items.filter((x) => x.id !== item.id))}
-                            title="移除"
-                          >
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <line x1="18" y1="6" x2="6" y2="18" />
-                              <line x1="6" y1="6" x2="18" y2="18" />
-                            </svg>
-                          </button>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-                {items.length > 0 && (
-                  <div style={{ marginTop: 8, display: 'flex', justifyContent: 'flex-end' }}>
-                    <button className="btn-secondary" onClick={() => setItems([])} disabled={busy}>
-                      清空列表
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
+        <div className="file-list-wrap">
+          <div className="section-header">
+            <div className="field-label" style={{ marginBottom: 0 }}>队列文件 <span style={{ color: 'var(--text-3)' }}>· {items.length}， 共 {bytes(totalSize)}</span></div>
+            {items.length > 0 && <button className="ghost-btn" onClick={() => setItems([])}>清空列表</button>}
           </div>
 
-          {/* Right Column: mode + search + action + log */}
-          <div className="work-right">
-            {/* Mode + Search */}
-            <div className="mode-selector">
-              <button className={`mode-btn${mode === 'new' ? ' active' : ''}`} onClick={() => { setMode('new'); setSelectedNote(null); }}>
-                新建笔记
-              </button>
-              <button className={`mode-btn${mode === 'append' ? ' active' : ''}`} onClick={() => setMode('append')}>
-                追加到已有
-              </button>
-            </div>
+          <div className="file-list-scroll">
+            {items.map((item) => {
+              const s = aiStatus[item.id];
+              const statusClass = s?.stage === 'done' ? 'ok' : s?.stage === 'error' ? 'error' : s?.stage ? 'pending' : '';
+              const statusText = s?.stage === 'done' ? '已完成' : s?.stage === 'error' ? '解析错误' : s?.stage ? '解析中' : '等待中';
+              return (
+                <div className="file-item" key={item.id}>
+                  <div className={`file-type-icon ${fileIconClass(item.ext)}`}>{fileIconLabel(item.ext)}</div>
+                  <div className="file-info">
+                    <div className="file-name">{item.name}{item.ext}</div>
+                    <div className="file-meta">{bytes(item.sizeBytes)}</div>
+                  </div>
+                  <div className="file-status">
+                    {s && <div className={`status-dot ${statusClass}`}></div>}
+                    {s && <span className={`status-label ${statusClass}`}>{statusText}</span>}
+                  </div>
+                  <button className="file-remove-btn" onClick={(e) => { e.stopPropagation(); setItems(items.filter(x => x.id !== item.id)); }}>
+                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                      <path d="M1 1l8 8M9 1L1 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                  </button>
+                </div>
+              );
+            })}
+            {items.length === 0 && <div className="file-item" style={{ opacity: 0.5 }}><div className="file-info"><div className="file-meta" style={{ fontSize: 12 }}>尚未添加文件.. 拖放上方区域添加</div></div></div>}
+          </div>
+        </div>
+      </div>
 
-            {mode === 'append' && !selectedNote && (
-              <div className="search-section animate-in">
+      {/* --- SIDEBAR --- */}
+      <div className="work-sidebar">
+        <div>
+          <div className="field-label">输出模式</div>
+          <div className="mode-segment">
+            <button className={`seg-btn ${mode === 'new' ? 'active' : ''}`} onClick={() => { setMode('new'); setSelectedNote(null); }}>✦ 新建笔记</button>
+            <button className={`seg-btn ${mode === 'append' ? 'active' : ''}`} onClick={() => setMode('append')}>→ 追加内容</button>
+          </div>
+        </div>
+
+        <div className={`search-wrap ${mode === 'append' ? 'open' : ''}`} id="searchWrap">
+          <div className="search-inner">
+            <div className="field-label">搜索目标笔记</div>
+
+            {!selectedNote ? (
+              <div id="searchField">
                 <div className="search-input-wrap">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="11" cy="11" r="8" />
-                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  <svg className="search-icon" width="12" height="12" viewBox="0 0 12 12" fill="none">
+                    <circle cx="5" cy="5" r="3.5" stroke="currentColor" strokeWidth="1.4" />
+                    <path d="M7.5 7.5L10 10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
                   </svg>
                   <input
-                    type="text"
-                    placeholder="搜索已有笔记..."
+                    className="search-input"
+                    placeholder="搜索笔记标题..."
                     value={searchQuery}
                     onChange={(e) => void onSearchNotes(e.target.value)}
                   />
                 </div>
                 {searchResults.length > 0 && (
-                  <div className="search-results-list">
-                    {searchResults.map((item) => (
-                      <div
-                        key={item.path}
-                        className="search-results-item"
-                        onClick={() => {
-                          setSelectedNote(item);
-                          setSearchQuery('');
-                          setSearchResults([]);
-                        }}
-                      >
-                        📄 {item.title}
+                  <div className="search-results">
+                    {searchResults.map(res => (
+                      <div key={res.path} className="search-result-item" onClick={() => { setSelectedNote(res); setSearchQuery(''); setSearchResults([]); }}>
+                        <div className="note-dot"></div>{res.title}
                       </div>
                     ))}
                   </div>
                 )}
               </div>
-            )}
-
-            {mode === 'append' && selectedNote && (
-              <div className="selected-note animate-in">
-                📄 {selectedNote.title}
-                <button onClick={() => setSelectedNote(null)}>✕</button>
-              </div>
-            )}
-
-            {/* Generate Button */}
-            <div className="action-bar">
-              <button
-                className="btn-primary"
-                disabled={!canGenerate || busy}
-                onClick={() => void onGenerate()}
-              >
-                {busy ? '处理中...' : mode === 'append' ? '追加到笔记' : '生成 Markdown 笔记'}
-              </button>
-            </div>
-
-            {/* Error */}
-            {error && (
-              <div className="error-banner animate-in">
-                ⚠ {error}
-              </div>
-            )}
-
-            {/* Activity Log */}
-            {(results.length > 0 || Object.keys(aiStatus).length > 0) && (
-              <div className="activity-log animate-in">
-                <div className="card">
-                  <div className="card-header">
-                    <span className="card-title">活动日志</span>
-                  </div>
-                  <div className="log-scroll">
-                    {results.map((r) => (
-                      <div key={r.id} className="log-item">
-                        <div className={`log-dot ${r.status}`} />
-                        <div className="log-text">
-                          <strong>{r.status === 'ok' ? '已导入' : '失败'}</strong>{' '}
-                          {r.sourcePath?.split(/[/\\]/).pop() ?? ''}
-                          {r.targetPath ? ` → ${r.targetPath.split(/[/\\]/).pop()}` : ''}
-                        </div>
-                      </div>
-                    ))}
-                    {Object.entries(aiStatus).map(([id, s]) => (
-                      <div key={id} className="log-item">
-                        <div className={`log-dot ${s.stage === 'done' ? 'ok' : s.stage === 'error' ? 'error' : 'pending'}`} />
-                        <div className="log-text">
-                          <strong>AI</strong> {s.stage}
-                          {s.notePath ? ` → ${s.notePath.split(/[/\\]/).pop()}` : ''}
-                          {s.message ? ` — ${s.message}` : ''}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+            ) : (
+              <div id="selectedBadge">
+                <div className="selected-badge">
+                  <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+                    <path d="M1 5.5h9M6.5 2l3.5 3.5L6.5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  <span className="badge-name">{selectedNote.title}</span>
+                  <button className="badge-close" onClick={() => setSelectedNote(null)}>×</button>
                 </div>
               </div>
             )}
+
           </div>
+        </div>
+
+        <div className="sidebar-spacer"></div>
+
+        <button className={`action-btn ${busy ? 'loading' : ''}`} disabled={!canGenerate || busy} onClick={() => void onGenerate()}>
+          <div className="btn-inner">
+            {busy ? <div className="spinner"></div> : (
+              <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+                <path d="M2 7.5h11M8.5 3L13 7.5 8.5 12" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+            <span>{busy ? '处理中...' : (mode === 'new' ? '生成新笔记' : '追加到选中笔记')}</span>
+          </div>
+        </button>
+      </div>
+
+      {/* --- LOG BAR --- */}
+      <div className={`logbar ${logExpanded ? 'expanded' : ''}`}>
+        <div className="logbar-header" onClick={() => setLogExpanded(!logExpanded)}>
+          <div className="logbar-live-dot"></div>
+          <div className="logbar-title">活动日志</div>
+          <span className="logbar-count">{results.length + Object.keys(aiStatus).length} 条记录</span>
+          <svg className="logbar-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none">
+            <path d="M2 4l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </div>
+        <div className="log-entries">
+          {results.map((r) => (
+            <div key={r.id} className={`log-entry ${r.status === 'ok' ? 'ok' : 'error'}`}>
+              <span className="log-time">{new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' })}</span>
+              <div className="log-dot"></div>
+              <span className="log-text">
+                {r.sourcePath?.split(/[/\\]/).pop() ?? ''} — {r.status === 'ok' ? '已导入' : '导入失败'} {r.targetPath ? `(${r.targetPath.split(/[/\\]/).pop()})` : ''}
+              </span>
+            </div>
+          ))}
+          {Object.entries(aiStatus).map(([id, s]) => {
+            const stageClass = s.stage === 'done' ? 'ok' : s.stage === 'error' ? 'error' : 'pending';
+            const stageLabel = (stage: string): string => {
+              switch (stage) {
+                case 'pending': return '等待处理';
+                case 'extracting': return '文本提取中...';
+                case 'ai_processing': return '正在调用 OpenAI 进行解析...';
+                case 'indexing_notes': return '正在索引笔记...';
+                case 'writing_note': return '笔记已写入';
+                case 'done': return '任务完成 — 笔记已成功写入磁盘';
+                case 'error': return '处理出错';
+                default: return stage;
+              }
+            };
+            const displayText = s.message || stageLabel(s.stage);
+            return (
+              <div key={id} className={`log-entry ${stageClass}`}>
+                <span className="log-time">{new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' })}</span>
+                <div className="log-dot"></div>
+                <span className="log-text">
+                  {[s.error, displayText, s.notePath?.split(/[/\\]/).pop()].filter(Boolean).join(' — ')}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
