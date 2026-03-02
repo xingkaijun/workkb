@@ -33,3 +33,11 @@
   - Renderer UI: settings panel for AI config + per-file status column.
   - Typecheck now runs against both renderer and electron tsconfigs (`npm run typecheck`).
   - NOTE: API calls will still fail until a valid API key is configured; pipeline is implemented to surface that as a user-facing error without crashing.
+
+- 2026-03-02: Added AI Behavior Rule Editor and UI Layout improvements:
+  - Settings page: Dual-column layout (Left: General settings; Right: Rule editor).
+  - Rule Editor: Dropdown to select .md files from `notesRoot`, inline editing with syntax highlighting (font), save/refresh/rename functionality.
+  - WorkPage UI: Narrower drop zone (1fr) matching main column, sidebar spanning both rows, activity log expanded by default.
+  - Pipeline enhancement: Support for custom rule files beyond `rule.md` (selected in settings).
+  - Persistence: Fixed `ruleFile` field sanitization in settings manager.
+  - Sample library: Created 3 functional rule templates (`保函.md`, `规范.md`, `缺陷.md`) in `sample-rules/`.
