@@ -46,6 +46,7 @@ export interface AiToMdSettings {
   notesRoot: string;
   notesCategory: string; // subfolder under notesRoot
   appendMode: 'new' | 'append-existing' | 'ask';
+  ruleFile: string; // 当前选中的行为规则文件名，如 "保函.md"
   openai: OpenAiSettings;
   maxCharsForAi: number;
 }

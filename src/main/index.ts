@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { promises as fs } from 'node:fs';
 import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { DEFAULT_SETTINGS } from './defaults';
 import { dropFiles, toDropItems } from './dropper';
@@ -239,3 +240,44 @@ ipcMain.handle(
     }
   }
 );
+
+// ── 行为规则文件管理 ──
+
+// 列出 notesRoot 根目录下所有 .md 文件
+ipcMain.handle('rule:list-files', async (_event, notesRoot: string): Promise<ApiResponse<string[]>> => {
+  try {
+    if (!notesRoot) return { ok: true, data: [] };
+    const entries = await fs.readdir(notesRoot, { withFileTypes: true });
+    const mdFiles = entries
+      .filter((e) => e.isFile() && e.name.toLowerCase().endsWith('.md'))
+      .map((e) => e.name)
+      .sort();
+    return { ok: true, data: mdFiles };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : '无法列出文件' };
+  }
+});
+
+// 读取指定的 .md 文件内容
+ipcMain.handle('rule:read', async (_event, payload: { notesRoot: string; fileName: string }): Promise<ApiResponse<string>> => {
+  try {
+    if (!payload.notesRoot || !payload.fileName) return { ok: true, data: '' };
+    const filePath = path.join(payload.notesRoot, payload.fileName);
+    const content = await fs.readFile(filePath, 'utf8');
+    return { ok: true, data: content };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : '无法读取文件' };
+  }
+});
+
+// 保存内容到指定的 .md 文件
+ipcMain.handle('rule:save', async (_event, payload: { notesRoot: string; fileName: string; content: string }): Promise<ApiResponse<boolean>> => {
+  try {
+    if (!payload.notesRoot || !payload.fileName) return { ok: false, error: '路径或文件名为空' };
+    const filePath = path.join(payload.notesRoot, payload.fileName);
+    await fs.writeFile(filePath, payload.content, 'utf8');
+    return { ok: true, data: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : '无法保存文件' };
+  }
+});

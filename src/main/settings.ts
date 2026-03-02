@@ -29,6 +29,7 @@ function sanitizeSettings(input: Partial<AppSettings> | undefined): AppSettings 
         rawAi?.appendMode === 'new' || rawAi?.appendMode === 'append-existing' || rawAi?.appendMode === 'ask'
           ? rawAi.appendMode
           : DEFAULT_SETTINGS.aiToMd.appendMode,
+      ruleFile: typeof rawAi?.ruleFile === 'string' ? rawAi.ruleFile : DEFAULT_SETTINGS.aiToMd.ruleFile,
       openai: {
         baseUrl: typeof rawAi?.openai?.baseUrl === 'string' ? rawAi.openai.baseUrl : DEFAULT_SETTINGS.aiToMd.openai.baseUrl,
         model: typeof rawAi?.openai?.model === 'string' ? rawAi.openai.model : DEFAULT_SETTINGS.aiToMd.openai.model,

@@ -187,7 +187,7 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
 
   const canGenerate = items.length > 0 || description.trim().length > 0;
 
-  const [logExpanded, setLogExpanded] = useState(false);
+  const [logExpanded, setLogExpanded] = useState(true);
 
   return (
     <div className={`work-page ${isActive ? '' : 'hidden'}`} id="workPage">

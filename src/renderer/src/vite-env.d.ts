@@ -28,6 +28,9 @@ interface WorkkbApi {
     appendTarget?: string
   ): Promise<ApiResponse<{ notePath: string }>>;
   searchNotes(query: string): Promise<ApiResponse<{ title: string; path: string }[]>>;
+  listRuleFiles(notesRoot: string): Promise<ApiResponse<string[]>>;
+  readRule(notesRoot: string, fileName: string): Promise<ApiResponse<string>>;
+  saveRule(notesRoot: string, fileName: string, content: string): Promise<ApiResponse<boolean>>;
   onAiProgress(cb: (ev: AiProgressEvent) => void): () => void;
 }
 

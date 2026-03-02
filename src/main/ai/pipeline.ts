@@ -29,10 +29,11 @@ function normalizeMetadata(meta: Partial<AiNoteMetadata> | undefined, fallbackTi
   };
 }
 
-/** Read rule.md from notesRoot (if exists) as AI behavior instructions */
-async function readRuleFile(notesRoot: string): Promise<string> {
+/** 从 notesRoot 读取指定的行为规则文件（如 保函.md、规范.md 等） */
+async function readRuleFile(notesRoot: string, ruleFile?: string): Promise<string> {
+  if (!ruleFile) return '';
   try {
-    const rulePath = path.join(notesRoot, 'rule.md');
+    const rulePath = path.join(notesRoot, ruleFile);
     const content = await fs.readFile(rulePath, 'utf8');
     return content.trim();
   } catch {
@@ -90,8 +91,8 @@ export async function processAiToMd(params: {
 
   onProgress({ itemId: item.id, stage: 'ai_processing', message: '正在调用 AI 生成摘要和元数据…' });
 
-  // Read rule.md for AI behavior instructions
-  const ruleContent = await readRuleFile(settings.aiToMd.notesRoot);
+  // 读取用户选中的行为规则文件
+  const ruleContent = await readRuleFile(settings.aiToMd.notesRoot, settings.aiToMd.ruleFile);
 
   let metadata: AiNoteMetadata;
   const prompt = buildMetadataPrompt({
@@ -166,8 +167,8 @@ export async function processTextOnlyToMd(params: {
 
   onProgress({ itemId: 'text', stage: 'ai_processing', message: '正在调用 AI 生成摘要和元数据…' });
 
-  // Read rule.md for AI behavior instructions
-  const ruleContent = await readRuleFile(settings.aiToMd.notesRoot);
+  // 读取用户选中的行为规则文件
+  const ruleContent = await readRuleFile(settings.aiToMd.notesRoot, settings.aiToMd.ruleFile);
 
   let metadata: AiNoteMetadata;
   const prompt = buildTextOnlyPrompt({

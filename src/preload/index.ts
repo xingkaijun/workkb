@@ -49,6 +49,14 @@ const api = {
   searchNotes: (query: string): Promise<ApiResponse<{ title: string; path: string }[]>> =>
     ipcRenderer.invoke('notes:search', query),
 
+  // 行为规则文件管理
+  listRuleFiles: (notesRoot: string): Promise<ApiResponse<string[]>> =>
+    ipcRenderer.invoke('rule:list-files', notesRoot),
+  readRule: (notesRoot: string, fileName: string): Promise<ApiResponse<string>> =>
+    ipcRenderer.invoke('rule:read', { notesRoot, fileName }),
+  saveRule: (notesRoot: string, fileName: string, content: string): Promise<ApiResponse<boolean>> =>
+    ipcRenderer.invoke('rule:save', { notesRoot, fileName, content }),
+
   // AI progress events
   onAiProgress: (cb: (ev: AiProgressEvent) => void): (() => void) => {
     const handler = (_event: unknown, ev: AiProgressEvent) => cb(ev);

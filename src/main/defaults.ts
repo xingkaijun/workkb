@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     notesRoot: '',
     notesCategory: 'WorkKB/Inbox',
     appendMode: 'new',
+    ruleFile: 'rule.md',
     openai: {
       baseUrl: 'https://api.6666996.xyz/v1',
       model: 'gpt-5.3-codex',
