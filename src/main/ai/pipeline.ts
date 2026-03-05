@@ -35,6 +35,10 @@ async function readRuleFile(notesRoot: string, ruleFile?: string): Promise<strin
   try {
     const rulePath = path.join(notesRoot, ruleFile);
     const content = await fs.readFile(rulePath, 'utf8');
+    const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
+    if (match) {
+      return match[2].trim();
+    }
     return content.trim();
   } catch {
     return '';
@@ -225,4 +229,48 @@ export async function processTextOnlyToMd(params: {
 
   onProgress({ itemId: 'text', stage: 'done', notePath: created.notePath, message: '处理完成' });
   return { ok: true, notePath: created.notePath };
+}
+
+/** 预览模式：只调用 AI 获取正文（summary），不写入文件 */
+export async function previewAiBody(params: {
+  item?: DropItem;
+  text?: string;
+  settings: AppSettings;
+  userDescription?: string;
+}): Promise<{ ok: true; body: string } | { ok: false; error: string }> {
+  const { item, text, settings, userDescription } = params;
+  if (!settings.aiToMd.notesRoot) return { ok: false, error: 'notesRoot is empty' };
+
+  const ruleContent = await readRuleFile(settings.aiToMd.notesRoot, settings.aiToMd.ruleFile);
+
+  let prompt;
+  if (item) {
+    // 文件模式
+    const extracted = await extractTextFromFile(item.sourcePath);
+    const extractedText = extracted.text || '';
+    prompt = buildMetadataPrompt({
+      item,
+      extractedText: extracted.kind === 'ok' ? extractedText : `[[EXTRACTION_ERROR]] ${extracted.error || 'unknown'}`,
+      maxChars: settings.aiToMd.maxCharsForAi,
+      notesCategory: settings.aiToMd.notesCategory,
+      userDescription,
+      ruleContent
+    });
+  } else if (text) {
+    // 纯文本模式
+    prompt = buildTextOnlyPrompt({
+      text,
+      maxChars: settings.aiToMd.maxCharsForAi,
+      notesCategory: settings.aiToMd.notesCategory,
+      ruleContent
+    });
+  } else {
+    return { ok: false, error: '无输入内容' };
+  }
+
+  const aiRes = await callOpenAiJson<AiNoteMetadata>(settings.aiToMd.openai, { messages: prompt });
+  if (!aiRes.ok) return { ok: false, error: aiRes.error };
+
+  const metadata = normalizeMetadata(aiRes.data, item?.name || 'Untitled');
+  return { ok: true, body: metadata.summary };
 }

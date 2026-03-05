@@ -1,4 +1,4 @@
-﻿< !DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>WorkKB Dropper 鈥?Light Gray</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet"><style>*,
+﻿*,
 *::before,
 *::after {
     box-sizing: border-box;
@@ -956,6 +956,104 @@ body::before {
     min-width: 40px;
 }
 
+/* === PREVIEW SIDE BUTTON === */
+.preview-side-btn {
+    width: 42px;
+    flex-shrink: 0;
+    border: 1px solid var(--border-card);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text-2);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition);
+    box-shadow: var(--shadow-sm);
+}
+
+.preview-side-btn:hover:not(:disabled) {
+    border-color: var(--teal);
+    color: var(--teal);
+    background: var(--teal-dim);
+}
+
+.preview-side-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* === PREVIEW MODAL === */
+.preview-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: fadeIn 0.2s ease;
+}
+
+.preview-modal-content {
+    width: 600px;
+    max-width: 90vw;
+    background: var(--surface);
+    border: 1px solid var(--border-card);
+    border-radius: 12px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+    display: flex;
+    flex-direction: column;
+    animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.preview-modal-header {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border-card);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--surface-solid);
+    border-radius: 12px 12px 0 0;
+}
+
+.preview-modal-body {
+    flex: 1;
+    color: var(--text-0);
+}
+
+.preview-modal-body::-webkit-scrollbar {
+    width: 4px;
+}
+
+.preview-modal-body::-webkit-scrollbar-thumb {
+    background: var(--bg-3);
+    border-radius: 4px;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes slideUp {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
 /* === SETTINGS PAGE === */
 .settings-page {
     height: 100%;
@@ -1387,4 +1485,17 @@ body::before {
     padding: 1px 5px;
     font-size: 10px;
     margin: 0 2px;
+}
+
+.footer {
+    padding: 6px 14px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-3);
+    text-align: right;
+    letter-spacing: 0.05em;
+    background: rgba(248, 249, 252, 0.4);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
 }

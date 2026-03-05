@@ -56,6 +56,12 @@ const api = {
     ipcRenderer.invoke('rule:read', { notesRoot, fileName }),
   saveRule: (notesRoot: string, fileName: string, content: string): Promise<ApiResponse<boolean>> =>
     ipcRenderer.invoke('rule:save', { notesRoot, fileName, content }),
+  generateRule: (ruleName: string, settings: AppSettings): Promise<ApiResponse<string>> =>
+    ipcRenderer.invoke('rule:generate', { ruleName, settings }),
+  readNoteContent: (notePath: string): Promise<ApiResponse<string>> =>
+    ipcRenderer.invoke('note:read-content', notePath),
+  previewAi: (item: DropItem | undefined, text: string | undefined, settings: AppSettings, userDescription?: string): Promise<ApiResponse<string>> =>
+    ipcRenderer.invoke('ai:preview', { item, text, settings, userDescription }),
 
   // AI progress events
   onAiProgress: (cb: (ev: AiProgressEvent) => void): (() => void) => {

@@ -38,8 +38,49 @@ function createWindow(): void {
   void win.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'));
 }
 
+async function initSampleRules(): Promise<void> {
+  try {
+    const settings = await loadSettings();
+    if (!settings.aiToMd.notesRoot) return;
+
+    // Check if there are any .md files in notesRoot
+    let hasRules = false;
+    try {
+      const files = await fs.readdir(settings.aiToMd.notesRoot);
+      hasRules = files.some(f => f.toLowerCase().endsWith('.md'));
+    } catch {
+      // notesRoot might not exist yet
+      return;
+    }
+
+    if (hasRules) return; // User already has rules
+
+    // Copy sample rules
+    const sampleDir = app.isPackaged
+      ? path.join(process.resourcesPath, 'app.asar', 'sample-rules')
+      : path.join(__dirname, '..', '..', 'sample-rules');
+
+    try {
+      const samples = await fs.readdir(sampleDir);
+      for (const file of samples) {
+        if (file.toLowerCase().endsWith('.md')) {
+          const src = path.join(sampleDir, file);
+          const dest = path.join(settings.aiToMd.notesRoot, file);
+          await fs.copyFile(src, dest);
+        }
+      }
+      console.log('Sample rules copied successfully.');
+    } catch (err) {
+      console.error('Failed to copy sample rules:', err);
+    }
+  } catch (err) {
+    console.error('initSampleRules error:', err);
+  }
+}
+
 app.whenReady().then(() => {
   createWindow();
+  void initSampleRules();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -279,5 +320,102 @@ ipcMain.handle('rule:save', async (_event, payload: { notesRoot: string; fileNam
     return { ok: true, data: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '无法保存文件' };
+  }
+});
+
+import { callOpenAiText } from './ai/openaiClient';
+
+ipcMain.handle('rule:generate', async (_event, payload: { ruleName: string; settings: AppSettings }): Promise<ApiResponse<string>> => {
+  try {
+    const aiSettings = payload.settings.aiToMd;
+    if (!aiSettings.enabled || !aiSettings.openai.apiKey) {
+      return { ok: false, error: '未启用 AI 或者未配置 API Key' };
+    }
+
+    const systemPrompt = `你是一个专业的构建提示词系统规则的助手。你的任务是根据收到的"规则名称"，生成对应的 markdown 行文格式。
+要求：
+- 严格遵循以下的 markdown 结构框架来输出。
+- 首部必须包含指定的 YAML Frontmatter（我将在一会传入固定值），不要篡改它们。
+- 请用简明的中文填写核心的骨干规则信息。
+
+\`\`\`markdown
+---
+notesRoot: "${aiSettings.notesRoot.replace(/\\/g, '\\\\')}"
+destinationDir: "${payload.settings.destinationDir.replace(/\\/g, '\\\\')}"
+notesCategory: "${aiSettings.notesCategory}"
+---
+# <此处填入基于规则名称的标题>
+
+## 角色
+(简短地说明扮演一个什么样的AI分析者)
+
+## 处理要求
+- (任务要求 1)
+- (任务要求 2)
+- ...
+
+## 标签规范
+- (建议必须带上的常用 tag)
+
+## 输出格式
+- title 格式：(建议标题怎么定)
+\`\`\`
+注意千万不要用 markdown code block（不要输出\`\`\`markdown这行）包裹你的回复，请直接以 --- 开始输出内容。
+`;
+
+    const res = await callOpenAiText(aiSettings.openai, {
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: `请为【${payload.ruleName}】生成一份系统规则配置文件。` }
+      ]
+    });
+
+    if (!res.ok) return { ok: false, error: res.error };
+    return { ok: true, data: res.data };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Unknown error' };
+  }
+});
+
+ipcMain.handle('note:read-content', async (_event, notePath: string): Promise<ApiResponse<string>> => {
+  try {
+    const content = await fs.readFile(notePath, 'utf8');
+    return { ok: true, data: content };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : '无法读取笔记' };
+  }
+});
+
+import { previewAiBody } from './ai/pipeline';
+
+ipcMain.handle('ai:preview', async (_event, payload: {
+  item?: DropItem;
+  text?: string;
+  settings: AppSettings;
+  userDescription?: string;
+}): Promise<ApiResponse<string>> => {
+  try {
+    const safeSettings: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      ...payload.settings,
+      aiToMd: {
+        ...DEFAULT_SETTINGS.aiToMd,
+        ...(payload.settings?.aiToMd ?? {}),
+        openai: {
+          ...DEFAULT_SETTINGS.aiToMd.openai,
+          ...(payload.settings?.aiToMd?.openai ?? {})
+        }
+      }
+    };
+    const res = await previewAiBody({
+      item: payload.item,
+      text: payload.text,
+      settings: safeSettings,
+      userDescription: payload.userDescription
+    });
+    if (!res.ok) return { ok: false, error: res.error };
+    return { ok: true, data: res.body };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Preview failed' };
   }
 });

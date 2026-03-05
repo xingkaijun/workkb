@@ -21,6 +21,9 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
     // 重命名状态
     const [isRenaming, setIsRenaming] = useState(false);
     const [renameValue, setRenameValue] = useState('');
+    // 新建状态
+    const [isCreating, setIsCreating] = useState(false);
+    const [createValue, setCreateValue] = useState('');
 
     function update(patch: Partial<AppSettings>): void {
         void onUpdateSettings({ ...settings, ...patch });
@@ -60,7 +63,22 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
         }
         void (async () => {
             const res = await window.workkb.readRule(ai.notesRoot, ai.ruleFile);
-            setRuleContent(res.ok && res.data ? res.data : '');
+            if (res.ok && res.data) {
+                const text = res.data;
+                const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+                if (match) {
+                    const frontmatter = match[1];
+                    const newNotesRoot = frontmatter.match(/notesRoot:\s*"(.*?)"/)?.[1] || frontmatter.match(/notesRoot:\s*([^"\r\n]+)/)?.[1] || '';
+                    const newDestDir = frontmatter.match(/destinationDir:\s*"(.*?)"/)?.[1] || frontmatter.match(/destinationDir:\s*([^"\r\n]+)/)?.[1] || '';
+                    const newNotesCategory = frontmatter.match(/notesCategory:\s*"(.*?)"/)?.[1] || frontmatter.match(/notesCategory:\s*([^"\r\n]+)/)?.[1] || '';
+
+                    update({ destinationDir: newDestDir.trim() });
+                    updateAi({ notesRoot: newNotesRoot.trim(), notesCategory: newNotesCategory.trim() });
+                }
+                setRuleContent(text); // 不再丢弃 frontmatter，直接使用完整内容展示
+            } else {
+                setRuleContent('');
+            }
             setRuleDirty(false);
             setRuleMsg('');
         })();
@@ -69,6 +87,8 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
     async function onSaveRule(): Promise<void> {
         if (!ai.notesRoot || !ai.ruleFile) return;
         setRuleSaving(true); setRuleMsg('');
+
+        // editor 里已经包含了 frontmatter 的所有内容了
         const res = await window.workkb.saveRule(ai.notesRoot, ai.ruleFile, ruleContent);
         setRuleSaving(false);
         if (res.ok) {
@@ -103,6 +123,37 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
             setRuleMsg('已重命名');
             setTimeout(() => setRuleMsg(''), 2000);
         }
+    }
+
+    async function onCreateConfirm(): Promise<void> {
+        if (!ai.notesRoot || !createValue.trim()) return;
+        setRuleSaving(true);
+        setRuleMsg('正在利用 AI 生成规则模板...');
+
+        const newName = createValue.trim().endsWith('.md') ? createValue.trim() : `${createValue.trim()}.md`;
+
+        const generateRes = await window.workkb.generateRule(createValue.trim(), settings);
+
+        if (!generateRes.ok || !generateRes.data) {
+            setRuleMsg(`生成失败: ${generateRes.error}`);
+            setRuleSaving(false);
+            return;
+        }
+
+        const generatedContent = generateRes.data;
+        const res = await window.workkb.saveRule(ai.notesRoot, newName, generatedContent);
+
+        if (res.ok) {
+            updateAi({ ruleFile: newName });
+            setIsCreating(false);
+            setCreateValue('');
+            await onRefreshRuleFiles();
+            setRuleMsg('已创建新规则');
+            setTimeout(() => setRuleMsg(''), 2000);
+        } else {
+            setRuleMsg(`保存模板失败: ${res.error}`);
+        }
+        setRuleSaving(false);
     }
 
     return (
@@ -295,6 +346,15 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
                                             <path d="M10.5 1.5v2h-2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
                                         </svg>
                                     </button>
+                                    <button
+                                        className="rule-icon-btn"
+                                        onClick={() => { setIsCreating(true); setCreateValue(''); }}
+                                        title="新建规则"
+                                    >
+                                        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                                            <path d="M6 2v8M2 6h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                                        </svg>
+                                    </button>
                                     {ai.ruleFile && (
                                         <button
                                             className="rule-icon-btn"
@@ -307,6 +367,24 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
                                         </button>
                                     )}
                                 </div>
+
+                                {/* 新建浮层 */}
+                                {isCreating && (
+                                    <div className="rule-rename-bar">
+                                        <input
+                                            className="settings-input rule-rename-input"
+                                            type="text"
+                                            value={createValue}
+                                            onChange={(e) => setCreateValue(e.target.value)}
+                                            onKeyDown={(e) => { if (e.key === 'Enter') void onCreateConfirm(); if (e.key === 'Escape') setIsCreating(false); }}
+                                            placeholder="输入新规则文件名"
+                                            autoFocus
+                                        />
+                                        <span className="rule-rename-ext">.md</span>
+                                        <button className="browse-btn" onClick={() => void onCreateConfirm()}>创建</button>
+                                        <button className="browse-btn" onClick={() => setIsCreating(false)}>取消</button>
+                                    </div>
+                                )}
 
                                 {/* 重命名浮层 */}
                                 {isRenaming && (

@@ -92,6 +92,9 @@ export function App(): JSX.Element {
           isActive={page === 'settings'}
         />
       </div>
+      <footer className="footer">
+        Developped by Kevin
+      </footer>
     </div>
   );
 }

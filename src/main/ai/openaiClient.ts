@@ -173,3 +173,100 @@ export async function callOpenAiJson<T>(
 
   return { ok: false, error: lastErr || 'OpenAI request failed' };
 }
+
+export async function callOpenAiText(
+  settings: OpenAiSettings,
+  params: {
+    messages: OpenAiChatMessage[];
+    temperature?: number;
+    signal?: AbortSignal;
+  }
+): Promise<CallOk<string> | CallErr> {
+  const baseUrl = normalizeBaseUrl(settings.baseUrl);
+  if (!baseUrl) return { ok: false, error: 'OpenAI baseUrl is empty' };
+  if (!settings.apiKey) return { ok: false, error: 'OpenAI apiKey is empty (configure in Settings)' };
+
+  // Remove response_format for text generation
+  const textSettings = { ...settings };
+  const temp = params.temperature ?? settings.temperature;
+  const attempts: EndpointAttempt[] = [];
+
+  const responsesAttempt: EndpointAttempt = {
+    kind: 'responses',
+    url: `${baseUrl}/responses`,
+    body: {
+      model: textSettings.model,
+      input: params.messages.map((m) => ({ role: m.role, content: m.content })),
+      temperature: temp
+    }
+  };
+
+  const chatAttempt: EndpointAttempt = {
+    kind: 'chat_completions',
+    url: `${baseUrl}/chat/completions`,
+    body: {
+      model: textSettings.model,
+      temperature: temp,
+      messages: params.messages
+    }
+  };
+
+  const mode: OpenAiEndpointMode = textSettings.endpointMode ?? 'auto';
+  if (mode === 'responses') attempts.push(responsesAttempt);
+  else if (mode === 'chat_completions') attempts.push(chatAttempt);
+  else attempts.push(responsesAttempt, chatAttempt);
+
+  let lastErr: string | undefined;
+
+  for (let i = 0; i < attempts.length; i++) {
+    const a = attempts[i]!;
+
+    try {
+      const res = await fetch(a.url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${settings.apiKey}`
+        },
+        body: JSON.stringify(a.body),
+        signal: params.signal
+      });
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => '');
+        const err = `OpenAI ${a.kind} HTTP ${res.status}: ${text.slice(0, 400)}`;
+        const moreAttempts = i < attempts.length - 1;
+        if (moreAttempts && shouldFallback(res, text)) {
+          lastErr = err;
+          continue;
+        }
+        return { ok: false, error: err };
+      }
+
+      const json = (await res.json()) as any;
+
+      let content: string | undefined;
+      if (a.kind === 'chat_completions') {
+        content = json?.choices?.[0]?.message?.content;
+      } else {
+        content = extractTextFromResponsesJson(json);
+      }
+
+      if (typeof content !== 'string' || !content.trim()) {
+        const moreAttempts = i < attempts.length - 1;
+        if (moreAttempts && a.kind === 'responses') {
+          lastErr = 'OpenAI responses response missing output_text';
+          continue;
+        }
+        return { ok: false, error: a.kind === 'responses' ? 'OpenAI responses response missing output_text' : 'OpenAI response missing choices[0].message.content' };
+      }
+
+      return { ok: true, data: content };
+    } catch (error) {
+      lastErr = error instanceof Error ? error.message : 'OpenAI request failed';
+      break;
+    }
+  }
+
+  return { ok: false, error: lastErr || 'OpenAI request failed' };
+}

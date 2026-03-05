@@ -43,6 +43,14 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
   const [searchResults, setSearchResults] = useState<{ title: string; path: string }[]>([]);
   const [selectedNote, setSelectedNote] = useState<{ title: string; path: string } | null>(null);
 
+  // 预览状态
+  const [previewNotePath, setPreviewNotePath] = useState<string | null>(null);
+  const [previewContent, setPreviewContent] = useState<string>('');
+  // AI 正文预览弹窗
+  const [showAiPreview, setShowAiPreview] = useState(false);
+  const [aiPreviewBody, setAiPreviewBody] = useState<string>('');
+  const [aiPreviewing, setAiPreviewing] = useState(false);
+
   const totalSize = useMemo(() => items.reduce((acc, item) => acc + item.sizeBytes, 0), [items]);
 
   // Listen to AI progress
@@ -53,9 +61,35 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
         ...prev,
         [ev.itemId]: { stage: ev.stage, message: ev.message, notePath: ev.notePath, error: ev.error }
       }));
+      if (ev.stage === 'done' && ev.notePath) {
+        setPreviewNotePath(ev.notePath);
+      }
     });
     return off;
   }, []);
+
+  // 当产生需要预览的笔记路径时读取其内容
+  useEffect(() => {
+    if (!previewNotePath) {
+      setPreviewContent('');
+      return;
+    }
+    window.workkb.readNoteContent(previewNotePath).then((r) => {
+      if (r.ok && r.data) {
+        // Strip out YAML frontmatter for preview if any
+        let content = r.data;
+        const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
+        if (match) {
+          content = match[2];
+        }
+        setPreviewContent(content.trim() || '(笔记内容为空)');
+      } else {
+        setPreviewContent(`无法读取笔记内容: ${r.error || '未知错误'}`);
+      }
+    }).catch(err => {
+      setPreviewContent(`读取报错: ${String(err)}`);
+    });
+  }, [previewNotePath]);
 
   async function addPaths(paths: string[]): Promise<void> {
     if (paths.length === 0) return;
@@ -130,6 +164,8 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
         void window.workkb.processAi(item, updatedSettings, description, mode === 'append' ? selectedNote?.path : undefined).then((r) => {
           if (!r.ok) {
             setAiStatus((prev) => ({ ...prev, [item.id]: { stage: 'done', message: '已生成（AI 未响应，使用回退模板）' } }));
+          } else if (r.data?.notePath) {
+            setPreviewNotePath(r.data.notePath);
           }
         });
       }
@@ -141,6 +177,7 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
         void window.workkb.processTextOnly(description, updatedSettings, mode === 'append' ? selectedNote?.path : undefined).then((r) => {
           if (r.ok) {
             setAiStatus((prev) => ({ ...prev, [fakeId]: { stage: 'done', notePath: r.data?.notePath } }));
+            if (r.data?.notePath) setPreviewNotePath(r.data.notePath);
           } else {
             setAiStatus((prev) => ({ ...prev, [fakeId]: { stage: 'done', message: '已生成（AI 未响应，使用回退模板）' } }));
           }
@@ -155,6 +192,34 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
     setDescription('');
     setSelectedNote(null);
     setBusy(false);
+  }
+
+  async function onPreview(): Promise<void> {
+    setAiPreviewing(true);
+    setAiPreviewBody('');
+    setShowAiPreview(true);
+
+    const updatedSettings: AppSettings = {
+      ...settings,
+      aiToMd: {
+        ...settings.aiToMd,
+        enabled: true
+      }
+    };
+
+    try {
+      const firstItem = items.length > 0 ? items[0] : undefined;
+      const textInput = items.length === 0 && description.trim() ? description : undefined;
+      const res = await window.workkb.previewAi(firstItem, textInput, updatedSettings, description || undefined);
+      if (res.ok && res.data) {
+        setAiPreviewBody(res.data);
+      } else {
+        setAiPreviewBody(`预览失败: ${res.error || '未知错误'}`);
+      }
+    } catch (err) {
+      setAiPreviewBody(`预览出错: ${String(err)}`);
+    }
+    setAiPreviewing(false);
   }
 
   function handleDrop(e: React.DragEvent): void {
@@ -268,6 +333,23 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
 
       {/* --- SIDEBAR --- */}
       <div className="work-sidebar">
+
+        {/* 当前规则 Badge */}
+        <div style={{ marginBottom: "16px" }}>
+          <div className="field-label">当前规则</div>
+          <div
+            className="selected-badge"
+            style={{ cursor: 'pointer', background: 'var(--teal-dim)', color: 'var(--teal)', border: '1px solid var(--teal)' }}
+            onClick={() => onOpenSettings()}
+            title="点击进入设置页修改规则"
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ marginRight: '6px' }}>
+              <path d="M2.5 10.5h7M3.5 2h5A1.5 1.5 0 0110 3.5v7H2v-7A1.5 1.5 0 013.5 2z" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span className="badge-name" style={{ fontWeight: 600 }}>{settings.aiToMd.ruleFile || '未选择规则'}</span>
+          </div>
+        </div>
+
         <div>
           <div className="field-label">输出模式</div>
           <div className="mode-segment">
@@ -321,16 +403,31 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
 
         <div className="sidebar-spacer"></div>
 
-        <button className={`action-btn ${busy ? 'loading' : ''}`} disabled={!canGenerate || busy} onClick={() => void onGenerate()}>
-          <div className="btn-inner">
-            {busy ? <div className="spinner"></div> : (
-              <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
-                <path d="M2 7.5h11M8.5 3L13 7.5 8.5 12" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        <div style={{ display: 'flex', gap: '6px' }}>
+          <button
+            className="preview-side-btn"
+            disabled={!canGenerate || busy || aiPreviewing}
+            onClick={() => void onPreview()}
+            title="预览 AI 处理后的正文"
+          >
+            {aiPreviewing ? <div className="spinner" style={{ width: 12, height: 12 }}></div> : (
+              <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+                <circle cx="6.5" cy="6.5" r="5" stroke="currentColor" strokeWidth="1.3" />
+                <circle cx="6.5" cy="6.5" r="2" fill="currentColor" />
               </svg>
             )}
-            <span>{busy ? '处理中...' : (mode === 'new' ? '生成新笔记' : '追加到选中笔记')}</span>
-          </div>
-        </button>
+          </button>
+          <button className={`action-btn ${busy ? 'loading' : ''}`} style={{ flex: 1 }} disabled={!canGenerate || busy} onClick={() => void onGenerate()}>
+            <div className="btn-inner">
+              {busy ? <div className="spinner"></div> : (
+                <svg width="15" height="15" viewBox="0 0 15 15" fill="none">
+                  <path d="M2 7.5h11M8.5 3L13 7.5 8.5 12" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+              <span>{busy ? '处理中...' : (mode === 'new' ? '生成新笔记' : '追加到选中笔记')}</span>
+            </div>
+          </button>
+        </div>
       </div>
 
       {/* --- LOG BAR --- */}
@@ -380,6 +477,52 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
           })}
         </div>
       </div>
+
+      {/* AI 正文预览弹窗 */}
+      {showAiPreview && (
+        <div className="preview-modal-overlay" onClick={() => { setShowAiPreview(false); setAiPreviewBody(''); }}>
+          <div className="preview-modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="preview-modal-header">
+              <h3 style={{ margin: 0, fontSize: '15px' }}>AI 处理预览</h3>
+              <button
+                className="close-btn"
+                onClick={() => { setShowAiPreview(false); setAiPreviewBody(''); }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px', color: 'var(--text-2)' }}
+              >
+                ×
+              </button>
+            </div>
+            <div className="preview-modal-body" style={{ padding: '16px', maxHeight: '55vh', overflowY: 'auto', background: 'var(--bg-1)', borderRadius: '4px', whiteSpace: 'pre-wrap', fontFamily: 'monospace', fontSize: '13px', lineHeight: 1.6 }}>
+              {aiPreviewBody || '正在调用 AI 处理中...'}
+            </div>
+            <div style={{ padding: '12px 18px', borderTop: '1px solid var(--border-card)', display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+              <button className="browse-btn" onClick={() => { setShowAiPreview(false); setAiPreviewBody(''); }}>关闭</button>
+              <button className="action-btn" style={{ width: 'auto', padding: '8px 20px', fontSize: '13px' }} disabled={!aiPreviewBody} onClick={() => { setShowAiPreview(false); setAiPreviewBody(''); void onGenerate(); }}>生成笔记</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 笔记结果预览弹窗 */}
+      {previewNotePath && (
+        <div className="preview-modal-overlay" onClick={() => { setPreviewNotePath(null); setPreviewContent(''); }}>
+          <div className="preview-modal-content" onClick={(e) => e.stopPropagation()}>
+            <div className="preview-modal-header">
+              <h3 style={{ margin: 0, fontSize: '15px' }}>生成结果</h3>
+              <button
+                className="close-btn"
+                onClick={() => { setPreviewNotePath(null); setPreviewContent(''); }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px', color: 'var(--text-2)' }}
+              >
+                ×
+              </button>
+            </div>
+            <div className="preview-modal-body" style={{ padding: '16px', maxHeight: '60vh', overflowY: 'auto', background: 'var(--bg-1)', borderRadius: '4px', whiteSpace: 'pre-wrap', fontFamily: 'monospace', fontSize: '13px', lineHeight: 1.5 }}>
+              {previewContent || '加载正文中...'}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
