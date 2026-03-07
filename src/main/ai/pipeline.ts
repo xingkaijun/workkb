@@ -6,6 +6,7 @@ import { buildNotesIndex, findBestMatch } from './notesIndex';
 import { appendToExistingNote, writeNewNote } from './markdown';
 import { buildMetadataPrompt, buildTextOnlyPrompt, fallbackMetadata } from './prompt';
 import { callOpenAiJson } from './openaiClient';
+import { getRulePath } from '../rulesDir';
 import type { NoteIndexEntry } from './types';
 
 function pickRelated(index: NoteIndexEntry[], suggested: string[]): NoteIndexEntry[] {
@@ -29,11 +30,11 @@ function normalizeMetadata(meta: Partial<AiNoteMetadata> | undefined, fallbackTi
   };
 }
 
-/** 从 notesRoot 读取指定的行为规则文件（如 保函.md、规范.md 等） */
+/** 从 notesRoot/_rules/ 目录读取指定的行为规则文件（如 保函.md、规范.md 等） */
 async function readRuleFile(notesRoot: string, ruleFile?: string): Promise<string> {
   if (!ruleFile) return '';
   try {
-    const rulePath = path.join(notesRoot, ruleFile);
+    const rulePath = getRulePath(notesRoot, ruleFile);
     const content = await fs.readFile(rulePath, 'utf8');
     const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
     if (match) {

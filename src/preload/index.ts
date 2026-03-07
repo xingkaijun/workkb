@@ -68,6 +68,17 @@ const api = {
     const handler = (_event: unknown, ev: AiProgressEvent) => cb(ev);
     ipcRenderer.on('ai:progress', handler);
     return () => ipcRenderer.off('ai:progress', handler);
+  },
+
+  // Window controls
+  windowMinimize: (): void => ipcRenderer.send('window:minimize'),
+  windowMaximize: (): void => ipcRenderer.send('window:maximize'),
+  windowClose: (): void => ipcRenderer.send('window:close'),
+  windowIsMaximized: (): Promise<boolean> => ipcRenderer.invoke('window:is-maximized'),
+  onWindowMaximizeChange: (cb: (isMaximized: boolean) => void): (() => void) => {
+    const handler = (_event: unknown, isMaximized: boolean) => cb(isMaximized);
+    ipcRenderer.on('window:maximize-change', handler);
+    return () => ipcRenderer.off('window:maximize-change', handler);
   }
 };
 

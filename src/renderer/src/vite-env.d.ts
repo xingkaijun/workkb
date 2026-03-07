@@ -35,6 +35,11 @@ interface WorkkbApi {
   readNoteContent(notePath: string): Promise<ApiResponse<string>>;
   previewAi(item: DropItem | undefined, text: string | undefined, settings: AppSettings, userDescription?: string): Promise<ApiResponse<string>>;
   onAiProgress(cb: (ev: AiProgressEvent) => void): () => void;
+  windowMinimize(): void;
+  windowMaximize(): void;
+  windowClose(): void;
+  windowIsMaximized(): Promise<boolean>;
+  onWindowMaximizeChange(cb: (isMaximized: boolean) => void): () => void;
 }
 
 declare global {

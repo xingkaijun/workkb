@@ -6,6 +6,7 @@ import { dropFiles, toDropItems } from './dropper';
 import { loadSettings, saveSettings } from './settings';
 import { processAiToMd, processTextOnlyToMd } from './ai/pipeline';
 import { buildNotesIndex, findBestMatch } from './ai/notesIndex';
+import { getRulesDir, getRulePath } from './rulesDir';
 import type { ApiResponse, AiProgressEvent, AppSettings, DropItem, DropResult } from './types';
 
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
@@ -21,6 +22,7 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 640,
     title: 'WorkKB Dropper',
+    frame: false,
     webPreferences: {
       preload: getPreloadPath(),
       contextIsolation: true,
@@ -43,33 +45,45 @@ async function initSampleRules(): Promise<void> {
     const settings = await loadSettings();
     if (!settings.aiToMd.notesRoot) return;
 
-    // Check if there are any .md files in notesRoot
-    let hasRules = false;
+    // Ensure notesRoot exists
     try {
-      const files = await fs.readdir(settings.aiToMd.notesRoot);
-      hasRules = files.some(f => f.toLowerCase().endsWith('.md'));
+      await fs.mkdir(settings.aiToMd.notesRoot, { recursive: true });
     } catch {
-      // notesRoot might not exist yet
-      return;
+      // ignore
     }
 
-    if (hasRules) return; // User already has rules
+    // Ensure _rules directory exists
+    const rulesDir = getRulesDir(settings.aiToMd.notesRoot);
+    try {
+      await fs.mkdir(rulesDir, { recursive: true });
+    } catch {
+      // ignore
+    }
 
-    // Copy sample rules
-    const sampleDir = app.isPackaged
-      ? path.join(process.resourcesPath, 'app.asar', 'sample-rules')
-      : path.join(__dirname, '..', '..', 'sample-rules');
+    // Determine sample rules source directory
+    // app.getAppPath() points to the asar root when packaged, or the project root when in dev
+    const sampleDir = path.join(app.getAppPath(), 'sample-rules');
 
     try {
       const samples = await fs.readdir(sampleDir);
+      let copiedCount = 0;
       for (const file of samples) {
         if (file.toLowerCase().endsWith('.md')) {
           const src = path.join(sampleDir, file);
-          const dest = path.join(settings.aiToMd.notesRoot, file);
-          await fs.copyFile(src, dest);
+          const dest = path.join(rulesDir, file);
+
+          // Only copy if file doesn't exist in destination
+          try {
+            await fs.access(dest);
+          } catch {
+            await fs.copyFile(src, dest);
+            copiedCount++;
+          }
         }
       }
-      console.log('Sample rules copied successfully.');
+      if (copiedCount > 0) {
+        console.log(`Copied ${copiedCount} sample rules to ${rulesDir}`);
+      }
     } catch (err) {
       console.error('Failed to copy sample rules:', err);
     }
@@ -284,42 +298,46 @@ ipcMain.handle(
 
 // ── 行为规则文件管理 ──
 
-// 列出 notesRoot 根目录下所有 .md 文件
+// 列出 _rules 目录下所有 .md 文件
 ipcMain.handle('rule:list-files', async (_event, notesRoot: string): Promise<ApiResponse<string[]>> => {
   try {
     if (!notesRoot) return { ok: true, data: [] };
-    const entries = await fs.readdir(notesRoot, { withFileTypes: true });
+    const rulesDir = getRulesDir(notesRoot);
+    await fs.mkdir(rulesDir, { recursive: true });
+    const entries = await fs.readdir(rulesDir, { withFileTypes: true });
     const mdFiles = entries
       .filter((e) => e.isFile() && e.name.toLowerCase().endsWith('.md'))
       .map((e) => e.name)
       .sort();
     return { ok: true, data: mdFiles };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : '无法列出文件' };
+    return { ok: false, error: error instanceof Error ? error.message : '无法列出规则文件' };
   }
 });
 
-// 读取指定的 .md 文件内容
+// 读取 _rules 目录下的指定 .md 文件内容
 ipcMain.handle('rule:read', async (_event, payload: { notesRoot: string; fileName: string }): Promise<ApiResponse<string>> => {
   try {
     if (!payload.notesRoot || !payload.fileName) return { ok: true, data: '' };
-    const filePath = path.join(payload.notesRoot, payload.fileName);
+    const filePath = getRulePath(payload.notesRoot, payload.fileName);
     const content = await fs.readFile(filePath, 'utf8');
     return { ok: true, data: content };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : '无法读取文件' };
+    return { ok: false, error: error instanceof Error ? error.message : '无法读取规则文件' };
   }
 });
 
-// 保存内容到指定的 .md 文件
+// 保存内容到 _rules 目录下的指定 .md 文件
 ipcMain.handle('rule:save', async (_event, payload: { notesRoot: string; fileName: string; content: string }): Promise<ApiResponse<boolean>> => {
   try {
     if (!payload.notesRoot || !payload.fileName) return { ok: false, error: '路径或文件名为空' };
-    const filePath = path.join(payload.notesRoot, payload.fileName);
+    const rulesDir = getRulesDir(payload.notesRoot);
+    await fs.mkdir(rulesDir, { recursive: true });
+    const filePath = getRulePath(payload.notesRoot, payload.fileName);
     await fs.writeFile(filePath, payload.content, 'utf8');
     return { ok: true, data: true };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : '无法保存文件' };
+    return { ok: false, error: error instanceof Error ? error.message : '无法保存规则文件' };
   }
 });
 
@@ -418,4 +436,40 @@ ipcMain.handle('ai:preview', async (_event, payload: {
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : 'Preview failed' };
   }
+});
+
+// ── Window Controls ──
+
+ipcMain.on('window:minimize', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  win?.minimize();
+});
+
+ipcMain.on('window:maximize', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win?.isMaximized()) {
+    win.unmaximize();
+  } else {
+    win?.maximize();
+  }
+});
+
+ipcMain.on('window:close', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  win?.close();
+});
+
+ipcMain.handle('window:is-maximized', (event): boolean => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  return win?.isMaximized() ?? false;
+});
+
+// Notify renderer of maximize state changes
+app.on('browser-window-created', (_event, win) => {
+  win.on('maximize', () => {
+    win.webContents.send('window:maximize-change', true);
+  });
+  win.on('unmaximize', () => {
+    win.webContents.send('window:maximize-change', false);
+  });
 });

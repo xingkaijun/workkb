@@ -11,17 +11,17 @@ export function buildMetadataPrompt(params: {
 }): OpenAiChatMessage[] {
   const text = params.extractedText.slice(0, Math.max(0, params.maxChars));
 
-  const system = `You are a meticulous assistant that extracts structured note metadata for a markdown knowledge base.\n\nReturn ONLY valid JSON (no markdown, no code fences). The JSON must match this TypeScript type:\n\ninterface AiNoteMetadata {\n  title: string;\n  summary: string;\n  tags: string[];\n  fixed_fields: Record<string,string>;\n  suggested_links: string[];\n}\n\nRules:\n- title: concise, file-like, no slashes.\n- summary: a concise multi-line summary using bullet points. Extract key points ONLY. Do NOT quote or reproduce the original text. Keep it short and informative.\n- tags: short, lowercase, no spaces when possible.\n- fixed_fields: include at least { source_type, category }.\n- suggested_links: list existing concept/note titles you think should be linked, 0-10 items.`;
+  const system = `You are a meticulous assistant that extracts structured note metadata for a markdown knowledge base.\n\nReturn ONLY valid JSON (no markdown, no code fences). The JSON must match this TypeScript type:\n\ninterface AiNoteMetadata {\n  title: string;\n  summary: string;\n  tags: string[];\n  fixed_fields: Record<string,string>;\n  suggested_links: string[];\n}\n\nRules:\n- title: concise, file-like, no slashes.\n- summary: (default) concise multi-line summary using bullet points. This behavior can be overridden by AI Behavior Rules below.\n- tags: short, lowercase, no spaces when possible.\n- fixed_fields: include at least { source_type, category }. optionally add { subfolder } if rules specify a subdirectory for saving.\n- suggested_links: list existing concept/note titles you think should be linked, 0-10 items.`;
 
   let systemContent = system;
   if (params.ruleContent) {
-    systemContent += `\n\n--- AI Behavior Rules (from rule.md) ---\n${params.ruleContent}`;
+    systemContent += `\n\n--- AI Behavior Rules (OVERRIDE DEFAULTS) ---\nThe following rules take precedence over any conflicting default instructions above.\n\n${params.ruleContent}`;
   }
 
   let user = `File:\n- name: ${params.item.name}${params.item.ext}\n- path: ${params.item.sourcePath}\n\nTarget category (subfolder): ${params.notesCategory}\n\nExtracted text (may be truncated):\n${text}`;
 
   if (params.userDescription?.trim()) {
-    user += `\n\nUser description / additional notes:\n${params.userDescription.trim()}`;
+    user += `\n\nUser instructions (MUST follow):\n${params.userDescription.trim()}`;
   }
 
   return [
@@ -38,11 +38,11 @@ export function buildTextOnlyPrompt(params: {
 }): OpenAiChatMessage[] {
   const text = params.text.slice(0, Math.max(0, params.maxChars));
 
-  const system = `You are a meticulous assistant that creates structured note metadata for a markdown knowledge base.\n\nReturn ONLY valid JSON (no markdown, no code fences). The JSON must match this TypeScript type:\n\ninterface AiNoteMetadata {\n  title: string;\n  summary: string;\n  tags: string[];\n  fixed_fields: Record<string,string>;\n  suggested_links: string[];\n}\n\nRules:\n- title: concise, file-like, no slashes.\n- summary: multi-line summary of the content in bullet points.\n- tags: short, lowercase, no spaces when possible.\n- fixed_fields: include at least { source_type: "text_input", category }.\n- suggested_links: list existing concept/note titles you think should be linked, 0-10 items.`;
+  const system = `You are a meticulous assistant that creates structured note metadata for a markdown knowledge base.\n\nReturn ONLY valid JSON (no markdown, no code fences). The JSON must match this TypeScript type:\n\ninterface AiNoteMetadata {\n  title: string;\n  summary: string;\n  tags: string[];\n  fixed_fields: Record<string,string>;\n  suggested_links: string[];\n}\n\nRules:\n- title: concise, file-like, no slashes.\n- summary: (default) concise multi-line summary using bullet points. This behavior can be overridden by AI Behavior Rules below.\n- tags: short, lowercase, no spaces when possible.\n- fixed_fields: include at least { source_type: "text_input", category }. optionally add { subfolder } if rules specify a subdirectory for saving.\n- suggested_links: list existing concept/note titles you think should be linked, 0-10 items.`;
 
   let systemContent = system;
   if (params.ruleContent) {
-    systemContent += `\n\n--- AI Behavior Rules (from rule.md) ---\n${params.ruleContent}`;
+    systemContent += `\n\n--- AI Behavior Rules (OVERRIDE DEFAULTS) ---\nThe following rules take precedence over any conflicting default instructions above.\n\n${params.ruleContent}`;
   }
 
   const user = `Target category (subfolder): ${params.notesCategory}\n\nUser input text:\n${text}`;

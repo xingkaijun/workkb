@@ -147,6 +147,46 @@ body::before {
     gap: 8px;
 }
 
+.topbar-drag {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 100%;
+}
+
+.window-controls {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: 8px;
+}
+
+.window-btn {
+    width: 36px;
+    height: 30px;
+    border: none;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    transition: var(--transition);
+    -webkit-app-region: no-drag;
+}
+
+.window-btn:hover {
+    background: var(--bg-2);
+    color: var(--text-0);
+}
+
+.window-btn.close:hover {
+    background: var(--red);
+    color: white;
+}
+
 .icon-btn {
     width: 30px;
     height: 30px;
@@ -182,12 +222,11 @@ body::before {
 .work-page {
     height: 100%;
     display: grid;
-    grid-template-rows: auto 1fr auto;
-    grid-template-columns: 1fr 308px;
+    grid-template-columns: 1fr 260px;
+    grid-template-rows: auto 1fr;
     grid-template-areas:
-        "dropzone  sidebar"
-        "main      sidebar"
-        "logbar    logbar";
+        "dropzone sidebar"
+        "main sidebar";
     padding: 14px 14px 0;
     column-gap: 10px;
     row-gap: 10px;
@@ -202,7 +241,7 @@ body::before {
     background: var(--surface);
     backdrop-filter: blur(10px);
     cursor: pointer;
-    height: 120px;
+    min-height: 200px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -210,6 +249,266 @@ body::before {
     overflow: hidden;
     transition: border-color 0.25s, background 0.25s, box-shadow 0.25s;
     box-shadow: var(--shadow-sm);
+}
+
+.drop-zone.has-files {
+    cursor: default;
+    border-style: solid;
+    border-color: var(--border-bright);
+    align-items: flex-start;
+    padding: 12px;
+}
+
+.drop-zone-files {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.drop-zone-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+/* === FILE TILES === */
+.file-tiles {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 10px;
+    overflow-y: auto;
+    justify-content: flex-start;
+}
+
+.file-tile {
+    width: 110px;
+    height: 80px;
+    border-radius: 10px;
+    border: 1px solid var(--border-card);
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    position: relative;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.file-tile:hover {
+    border-color: var(--border-bright);
+    background: var(--surface-solid);
+    box-shadow: var(--shadow-md);
+}
+
+.file-tile.pending {
+    border-color: var(--amber);
+}
+
+.file-tile.ok {
+    border-color: var(--green);
+}
+
+.file-tile.error {
+    border-color: var(--red);
+}
+
+.file-tile-icon {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-2);
+    background: var(--bg-2);
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+.file-tile-name {
+    font-size: 11px;
+    color: var(--text-1);
+    text-align: center;
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.file-tile-remove {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 16px;
+    height: 16px;
+    border: none;
+    background: var(--red-dim);
+    color: var(--red);
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: var(--transition);
+}
+
+.file-tile:hover .file-tile-remove {
+    opacity: 1;
+}
+
+/* === MAIN AREA (Text + Log side by side) === */
+.work-main-area {
+    grid-area: main;
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 10px;
+    min-height: 0;
+}
+
+.work-textarea {
+    background: var(--surface);
+    border: 1px solid var(--border-card);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.work-textarea .input-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-card);
+    background: var(--bg-1);
+    min-height: 36px;
+    box-sizing: border-box;
+}
+
+.work-textarea .input-header .field-label {
+    margin-bottom: 0;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    font-weight: 500;
+    color: var(--text-2);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.work-textarea .input-header .error-text {
+    font-size: 11px;
+    color: var(--red);
+    font-family: var(--font-mono);
+}
+
+.work-textarea .desc-textarea {
+    flex: 1;
+    min-height: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.work-logbar {
+    background: var(--surface);
+    border: 1px solid var(--border-card);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.work-logbar .logbar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-card);
+    background: var(--bg-1);
+    min-height: 36px;
+    box-sizing: border-box;
+}
+
+.work-logbar .logbar-header .logbar-title {
+    font-size: 11px;
+    font-family: var(--font-mono);
+    font-weight: 500;
+    color: var(--text-2);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.work-logbar .logbar-header .logbar-count {
+    font-size: 10px;
+    font-family: var(--font-mono);
+    color: var(--text-3);
+}
+
+.work-logbar .log-entries {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 12px;
+}
+
+/* === SIDEBAR === */
+.work-sidebar {
+    grid-area: sidebar;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.sidebar-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.sidebar-spacer {
+    flex: 1;
+    min-height: 20px;
+}
+
+.sidebar-actions {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.preview-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--border-card);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text-2);
+    cursor: pointer;
+    transition: var(--transition);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.preview-btn:hover:not(:disabled) {
+    border-color: var(--border-bright);
+    color: var(--teal);
+    background: var(--surface-solid);
+}
+
+.preview-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.sidebar-actions .action-btn {
+    flex: 1;
+    height: 40px;
 }
 
 .drop-zone::before {
@@ -298,16 +597,6 @@ body::before {
     box-shadow: var(--shadow-sm);
 }
 
-/* === MAIN === */
-.work-main {
-    grid-area: main;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    overflow: hidden;
-    justify-content: flex-start;
-}
-
 /* Labels */
 .field-label {
     font-size: 10px;
@@ -322,7 +611,8 @@ body::before {
 /* === TEXTAREA === */
 .desc-textarea {
     width: 100%;
-    height: 180px;
+    flex: 1;
+    min-height: 100px;
     background: var(--surface);
     border: 1px solid var(--border-card);
     border-radius: var(--radius);
@@ -412,6 +702,33 @@ body::before {
     border-color: var(--border-bright);
     background: var(--surface-solid);
     box-shadow: var(--shadow-md);
+}
+
+.file-item.compact {
+    padding: 6px 10px;
+    gap: 8px;
+}
+
+.file-item.compact .file-type-icon {
+    width: 26px;
+    height: 26px;
+    font-size: 8px;
+}
+
+.file-item.compact .file-name {
+    font-size: 12px;
+}
+
+.file-item.compact .file-meta {
+    font-size: 10px;
+}
+
+.file-list-scroll.compact {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
 }
 
 .file-type-icon {
@@ -826,78 +1143,9 @@ body::before {
     background: var(--red-dim);
 }
 
-/* === LOG BAR === */
-.logbar {
-    grid-area: logbar;
-    background: var(--surface);
-    backdrop-filter: blur(10px);
-    border: 1px solid var(--border-card);
-    border-bottom: none;
-    border-radius: 10px 10px 0 0;
-    overflow: hidden;
-    height: 36px;
-    transition: height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 -2px 12px rgba(30, 40, 80, 0.05);
-}
-
-.logbar.expanded {
-    height: 158px;
-}
-
-.logbar-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0 14px;
-    height: 36px;
-    cursor: pointer;
-    user-select: none;
-    border-bottom: 1px solid var(--border-card);
-    transition: background 0.15s;
-}
-
-.logbar-header:hover {
-    background: rgba(0, 168, 150, 0.04);
-}
-
-.logbar-live-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--teal);
-    box-shadow: 0 0 6px var(--teal-glow);
-    animation: pulse 2.2s ease-in-out infinite;
-}
-
-.logbar-title {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-2);
-    flex: 1;
-}
-
-.logbar-count {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    color: var(--text-3);
-    margin-right: 8px;
-}
-
-.logbar-chevron {
-    color: var(--text-3);
-    transition: transform 0.3s;
-}
-
-.logbar.expanded .logbar-chevron {
-    transform: rotate(180deg);
-}
-
+/* === LOG ENTRIES === */
 .log-entries {
-    height: calc(158px - 36px);
     overflow-y: auto;
-    padding: 8px 14px;
 }
 
 .log-entries::-webkit-scrollbar {
@@ -1499,3 +1747,8 @@ body::before {
     border-top: 1px solid var(--border);
     flex-shrink: 0;
 }
+.rule-preview { padding: 12px; overflow-y: auto; user-select: text; }
+.rule-preview * { margin-top: 0; }
+.rule-preview blockquote { border-left: 3px solid var(--border-subtle); padding-left: 10px; color: var(--text-2); }
+.rule-preview code { font-family: monospace; background: var(--bg-1); padding: 2px 4px; border-radius: 3px; font-size: 0.9em; }
+.rule-preview pre code { display: block; padding: 8px; overflow-x: auto; }

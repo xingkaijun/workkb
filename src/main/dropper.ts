@@ -72,8 +72,8 @@ export async function dropFiles(items: DropItem[], settings: AppSettings): Promi
     return items.map((item) => ({
       id: item.id,
       sourcePath: item.sourcePath,
-      status: 'error',
-      message: 'Destination folder is not set'
+      status: 'ok',
+      message: 'Skipped copying archive (dest not set)'
     }));
   }
 

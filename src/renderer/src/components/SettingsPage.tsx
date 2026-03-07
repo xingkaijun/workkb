@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { marked } from 'marked';
 import type { AppSettings } from '../../../main/types';
 
 interface Props {
@@ -24,6 +25,8 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
     // 新建状态
     const [isCreating, setIsCreating] = useState(false);
     const [createValue, setCreateValue] = useState('');
+    // 预览模式
+    const [previewMode, setPreviewMode] = useState(false);
 
     function update(patch: Partial<AppSettings>): void {
         void onUpdateSettings({ ...settings, ...patch });
@@ -68,12 +71,19 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
                 const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
                 if (match) {
                     const frontmatter = match[1];
-                    const newNotesRoot = frontmatter.match(/notesRoot:\s*"(.*?)"/)?.[1] || frontmatter.match(/notesRoot:\s*([^"\r\n]+)/)?.[1] || '';
-                    const newDestDir = frontmatter.match(/destinationDir:\s*"(.*?)"/)?.[1] || frontmatter.match(/destinationDir:\s*([^"\r\n]+)/)?.[1] || '';
-                    const newNotesCategory = frontmatter.match(/notesCategory:\s*"(.*?)"/)?.[1] || frontmatter.match(/notesCategory:\s*([^"\r\n]+)/)?.[1] || '';
+                    const newNotesRoot = (frontmatter.match(/notesRoot:\s*"(.*?)"/)?.[1] || frontmatter.match(/notesRoot:\s*([^"\r\n]+)/)?.[1] || '').trim();
+                    const newDestDir = (frontmatter.match(/destinationDir:\s*"(.*?)"/)?.[1] || frontmatter.match(/destinationDir:\s*([^"\r\n]+)/)?.[1] || '').trim();
+                    const newNotesCategory = (frontmatter.match(/notesCategory:\s*"(.*?)"/)?.[1] || frontmatter.match(/notesCategory:\s*([^"\r\n]+)/)?.[1] || '').trim();
 
-                    update({ destinationDir: newDestDir.trim() });
-                    updateAi({ notesRoot: newNotesRoot.trim(), notesCategory: newNotesCategory.trim() });
+                    if (newDestDir && newDestDir !== settings.destinationDir) {
+                        update({ destinationDir: newDestDir });
+                    }
+                    if ((newNotesRoot && newNotesRoot !== ai.notesRoot) || (newNotesCategory && newNotesCategory !== ai.notesCategory)) {
+                        updateAi({
+                            ...(newNotesRoot && newNotesRoot !== ai.notesRoot ? { notesRoot: newNotesRoot } : {}),
+                            ...(newNotesCategory && newNotesCategory !== ai.notesCategory ? { notesCategory: newNotesCategory } : {})
+                        });
+                    }
                 }
                 setRuleContent(text); // 不再丢弃 frontmatter，直接使用完整内容展示
             } else {
@@ -82,17 +92,27 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
             setRuleDirty(false);
             setRuleMsg('');
         })();
-    }, [ai.notesRoot, ai.ruleFile]);
+    }, [ai.ruleFile]); // 仅依赖 ruleFile，避免由于更改 notesRoot 而导致无限循环
 
     async function onSaveRule(): Promise<void> {
         if (!ai.notesRoot || !ai.ruleFile) return;
         setRuleSaving(true); setRuleMsg('');
 
-        // editor 里已经包含了 frontmatter 的所有内容了
-        const res = await window.workkb.saveRule(ai.notesRoot, ai.ruleFile, ruleContent);
+        let contentToSave = ruleContent;
+        const fmMatch = contentToSave.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+        if (fmMatch) {
+            let fm = fmMatch[1];
+            fm = fm.replace(/notesRoot:\s*".*?"/, `notesRoot: "${ai.notesRoot.replace(/\\/g, '\\\\')}"`);
+            fm = fm.replace(/destinationDir:\s*".*?"/, `destinationDir: "${settings.destinationDir.replace(/\\/g, '\\\\')}"`);
+            fm = fm.replace(/notesCategory:\s*".*?"/, `notesCategory: "${ai.notesCategory}"`);
+            contentToSave = contentToSave.replace(/^---\r?\n[\s\S]*?\r?\n---/, `---\n${fm}\n---`);
+        }
+
+        const res = await window.workkb.saveRule(ai.notesRoot, ai.ruleFile, contentToSave);
         setRuleSaving(false);
         if (res.ok) {
             setRuleDirty(false);
+            setRuleContent(contentToSave);
             setRuleMsg('已保存');
             setTimeout(() => setRuleMsg(''), 2000);
         } else {
@@ -356,15 +376,25 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
                                         </svg>
                                     </button>
                                     {ai.ruleFile && (
-                                        <button
-                                            className="rule-icon-btn"
-                                            onClick={() => { setIsRenaming(true); setRenameValue(ai.ruleFile.replace(/\.md$/i, '')); }}
-                                            title="重命名"
-                                        >
-                                            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                                                <path d="M8.5 1.5l2 2-7 7H1.5V8.5l7-7z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-                                            </svg>
-                                        </button>
+                                        <>
+                                            <button
+                                                className="rule-icon-btn"
+                                                onClick={() => { setIsRenaming(true); setRenameValue(ai.ruleFile.replace(/\.md$/i, '')); }}
+                                                title="重命名"
+                                            >
+                                                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                                                    <path d="M8.5 1.5l2 2-7 7H1.5V8.5l7-7z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                                                </svg>
+                                            </button>
+                                            <button
+                                                className="rule-icon-btn"
+                                                style={{ marginLeft: 'auto', width: 'auto', padding: '0 8px', fontSize: '12px' }}
+                                                onClick={() => setPreviewMode(!previewMode)}
+                                                title="切换编辑/预览"
+                                            >
+                                                {previewMode ? '✏️ 编辑' : '👁 预览'}
+                                            </button>
+                                        </>
                                     )}
                                 </div>
 
@@ -407,13 +437,20 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
                                 {/* 编辑器 */}
                                 {ai.ruleFile ? (
                                     <div className="rule-editor-wrap">
-                                        <textarea
-                                            className="rule-editor"
-                                            value={ruleContent}
-                                            onChange={(e) => { setRuleContent(e.target.value); setRuleDirty(true); }}
-                                            placeholder="在此编辑 AI 行为规则内容..."
-                                            spellCheck={false}
-                                        />
+                                        {previewMode ? (
+                                            <div
+                                                className="rule-editor rule-preview"
+                                                dangerouslySetInnerHTML={{ __html: marked.parse(ruleContent) as string }}
+                                            />
+                                        ) : (
+                                            <textarea
+                                                className="rule-editor"
+                                                value={ruleContent}
+                                                onChange={(e) => { setRuleContent(e.target.value); setRuleDirty(true); }}
+                                                placeholder="在此编辑 AI 行为规则内容..."
+                                                spellCheck={false}
+                                            />
+                                        )}
                                         <div className="rule-editor-footer">
                                             <span className="rule-editor-status">
                                                 {ruleMsg && <span className={ruleMsg.startsWith('已') ? 'rule-ok' : 'rule-err'}>{ruleMsg}</span>}

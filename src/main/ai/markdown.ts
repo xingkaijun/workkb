@@ -81,7 +81,8 @@ export async function writeNewNote(params: {
   userDescription?: string;
 }): Promise<NoteWriteResult> {
   try {
-    const folder = path.join(params.notesRoot, params.notesCategory);
+    const sub = params.metadata.fixed_fields?.subfolder || '';
+    const folder = path.join(params.notesRoot, params.notesCategory, String(sub));
     await fs.mkdir(folder, { recursive: true });
 
     const base = safeFilename(params.metadata.title);

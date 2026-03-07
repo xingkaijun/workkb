@@ -1,8 +1,38 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { app } from 'electron';
+import { app, safeStorage } from 'electron';
 import { DEFAULT_SETTINGS } from './defaults';
 import { AppSettings } from './types';
+
+const ENCRYPTED_PREFIX = 'enc_v1__';
+
+function encryptApiKey(key: string): string {
+  if (!key) return key;
+  if (key.startsWith(ENCRYPTED_PREFIX)) return key; // already encrypted
+  if (!safeStorage.isEncryptionAvailable()) return key;
+  try {
+    return ENCRYPTED_PREFIX + safeStorage.encryptString(key).toString('base64');
+  } catch (error) {
+    console.error('Failed to encrypt API key:', error);
+    return key;
+  }
+}
+
+function decryptApiKey(encrypted: string): string {
+  if (!encrypted) return encrypted;
+  if (!encrypted.startsWith(ENCRYPTED_PREFIX)) return encrypted; // not encrypted (legacy plain text)
+  if (!safeStorage.isEncryptionAvailable()) {
+    console.warn('safeStorage is not available for decryption.');
+    return ''; // Can't decrypt, better return empty than returning the encrypted blob
+  }
+  try {
+    const base64Str = encrypted.substring(ENCRYPTED_PREFIX.length);
+    return safeStorage.decryptString(Buffer.from(base64Str, 'base64'));
+  } catch (error) { // fallback
+    console.error('Failed to decrypt API key:', error);
+    return ''; // prevent passing garbage to API
+  }
+}
 
 function getSettingsPath(): string {
   return path.join(app.getPath('userData'), 'settings.json');
@@ -55,7 +85,12 @@ export async function loadSettings(): Promise<AppSettings> {
   try {
     const raw = await fs.readFile(getSettingsPath(), 'utf8');
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
-    return sanitizeSettings(parsed);
+    const settings = sanitizeSettings(parsed);
+    // 解密
+    if (settings.aiToMd.openai.apiKey) {
+      settings.aiToMd.openai.apiKey = decryptApiKey(settings.aiToMd.openai.apiKey);
+    }
+    return settings;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -63,8 +98,15 @@ export async function loadSettings(): Promise<AppSettings> {
 
 export async function saveSettings(next: AppSettings): Promise<AppSettings> {
   const safe = sanitizeSettings(next);
+
+  // Clone to avoid mutating the object returned to IPC caller
+  const cloneToSave = JSON.parse(JSON.stringify(safe)) as AppSettings;
+  if (cloneToSave.aiToMd.openai.apiKey) {
+    cloneToSave.aiToMd.openai.apiKey = encryptApiKey(cloneToSave.aiToMd.openai.apiKey);
+  }
+
   const filePath = getSettingsPath();
   await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await fs.writeFile(filePath, JSON.stringify(safe, null, 2), 'utf8');
+  await fs.writeFile(filePath, JSON.stringify(cloneToSave, null, 2), 'utf8');
   return safe;
 }
