@@ -363,7 +363,14 @@ ipcMain.handle('rule:init-samples', async (_event, notesRoot: string): Promise<A
         if (file.toLowerCase().endsWith('.md')) {
           const src = path.join(sampleDir, file);
           const dest = path.join(rulesDir, file);
-          try { await fs.access(dest); } catch { await fs.copyFile(src, dest); }
+          try { await fs.access(dest); } catch {
+            // 读取内容并替换 frontmatter 中的路径
+            let content = await fs.readFile(src, 'utf-8');
+            const escapedRoot = notesRoot.replace(/\\/g, '\\\\');
+            content = content.replace(/notesRoot:\s*".*?"/, `notesRoot: "${escapedRoot}"`);
+            content = content.replace(/destinationDir:\s*".*?"/, `destinationDir: "${escapedRoot}\\\\files"`);
+            await fs.writeFile(dest, content, 'utf-8');
+          }
         }
       }
     } catch { /* sample-rules 不存在则跳过 */ }

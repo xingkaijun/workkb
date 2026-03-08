@@ -182,18 +182,13 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
                 <div className="settings-left">
                     {/* 快速指南 */}
                     <div className="settings-section" style={{ background: 'var(--primary-dim)', borderColor: 'var(--border-bright)' }}>
-                        <div className="settings-section-title" style={{ color: 'var(--primary)' }}>📖 快速参数指南</div>
-                        <div className="settings-label" style={{ fontSize: '12px', lineHeight: 1.6 }}>
+                        <div className="settings-section-title" style={{ color: 'var(--primary)' }}>📖 操作指南</div>
+                        <div className="settings-label" style={{ fontSize: '12px', lineHeight: 1.7 }}>
                             <ol style={{ paddingLeft: '20px', margin: 0 }}>
-                                <li>在右侧列表中选择或新建 <b>行为规则</b>。</li>
-                                <li>规则顶部的 <code>YAML frontmatter</code> 负责控制各项目录：
-                                    <ul style={{ paddingLeft: '16px', marginTop: '4px', color: 'var(--text-1)' }}>
-                                        <li><b>notesRoot</b>: 生成的 .md 笔记的存储根目录</li>
-                                        <li><b>destinationDir</b>: 拖拽文件的附件归档目录</li>
-                                        <li><b>notesCategory</b>: 保存至根目录下的哪个分类子文件夹</li>
-                                    </ul>
-                                </li>
-                                <li style={{ marginTop: '4px' }}>保存规则后，上述目录路径将自动生效。下方只需配置基本文件策略及 AI 引擎即可。</li>
+                                <li>在右侧选择或新建<b>行为规则</b>，切换规则后目录自动应用。</li>
+                                <li>拖放文件到主页放置区，可附加文字说明后点击<b>生成笔记</b>。</li>
+                                <li>点击<b>预览</b>按钮可在生成前查看 AI 处理结果。</li>
+                                <li>目录路径等参数请直接在规则 <code>.md</code> 文件的 frontmatter 中编辑（已含注释说明）。</li>
                             </ol>
                         </div>
                     </div>
