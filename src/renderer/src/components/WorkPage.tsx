@@ -303,23 +303,21 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
             </>
           ) : (
             <div className="file-tiles" style={{ width: '100%' }}>
-              <div className="drop-zone-header" style={{ width: '100%' }}>
-                {items.map((item) => {
-                  const s = aiStatus[item.id];
-                  const statusClass = s?.stage === 'done' ? 'ok' : s?.stage === 'error' ? 'error' : s?.stage ? 'pending' : '';
-                  return (
-                    <div className={`file-tile ${statusClass}`} key={item.id} title={`${item.name}${item.ext}`}>
-                      <div className="file-tile-icon">{fileIconLabel(item.ext)}</div>
-                      <div className="file-tile-name">{item.name}</div>
-                      <button className="file-tile-remove" onClick={(e) => { e.stopPropagation(); setItems(items.filter(x => x.id !== item.id)); }}>
-                        <svg width="8" height="8" viewBox="0 0 10 10" fill="none">
-                          <path d="M1 1l8 8M9 1L1 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                        </svg>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+              {items.map((item) => {
+                const s = aiStatus[item.id];
+                const statusClass = s?.stage === 'done' ? 'ok' : s?.stage === 'error' ? 'error' : s?.stage ? 'pending' : '';
+                return (
+                  <div className={`file-tile ${statusClass}`} key={item.id} title={`${item.name}${item.ext}`}>
+                    <div className="file-tile-icon">{fileIconLabel(item.ext)}</div>
+                    <div className="file-tile-name">{item.name}</div>
+                    <button className="file-tile-remove" onClick={(e) => { e.stopPropagation(); setItems(items.filter(x => x.id !== item.id)); }}>
+                      <svg width="8" height="8" viewBox="0 0 10 10" fill="none">
+                        <path d="M1 1l8 8M9 1L1 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
