@@ -11,6 +11,12 @@ const pdfParseMod = require('pdf-parse');
 const WordExtractorMod = require('word-extractor');
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const XLSX = require('xlsx');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const Tesseract = require('tesseract.js');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { simpleParser } = require('mailparser');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const MsgReader = require('@kenjiuno/msgreader').default;
 
 // CJS/ESM 兼容
 const mammoth = mammothMod?.default ?? mammothMod;
@@ -21,6 +27,21 @@ const WordExtractor = WordExtractorMod?.default ?? WordExtractorMod;
 
 function normalizeText(input: string): string {
   return input.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+async function ocrPdfBuffer(buf: Buffer): Promise<string> {
+  console.log('[extractText] PDF 文本为空，尝试 OCR...');
+  try {
+    const worker = await Tesseract.createWorker('eng+chi_sim');
+    const { data } = await worker.recognize(buf);
+    await worker.terminate();
+    const text = normalizeText(data.text || '');
+    console.log(`[extractText] OCR 完成, 长度: ${text.length}`);
+    return text;
+  } catch (ocrError) {
+    console.error('[extractText] OCR 失败:', ocrError);
+    return '';
+  }
 }
 
 /** 从 Excel 工作簿中提取所有 sheet 的文本内容 */
@@ -45,6 +66,27 @@ function extractExcelText(buf: Buffer): string {
   }
 
   return normalizeText(parts.join('\n'));
+}
+
+/** 将邮件元数据和正文格式化为易于 AI 理解的文本 */
+function formatEmailText(meta: {
+  from?: string;
+  to?: string;
+  cc?: string;
+  date?: string;
+  subject?: string;
+  body: string;
+}): string {
+  const lines: string[] = [];
+  lines.push('=== 邮件信息 ===');
+  if (meta.from) lines.push(`发件人: ${meta.from}`);
+  if (meta.to) lines.push(`收件人: ${meta.to}`);
+  if (meta.cc) lines.push(`抄送: ${meta.cc}`);
+  if (meta.date) lines.push(`日期: ${meta.date}`);
+  if (meta.subject) lines.push(`主题: ${meta.subject}`);
+  lines.push('=== 邮件正文 ===');
+  lines.push(meta.body);
+  return normalizeText(lines.join('\n'));
 }
 
 export async function extractTextFromFile(filePath: string): Promise<TextExtractionResult> {
@@ -74,16 +116,21 @@ export async function extractTextFromFile(filePath: string): Promise<TextExtract
       return { kind: 'ok', text };
     }
 
-    // ── .pdf: pdf-parse v2 ──
+    // ── .pdf: pdf-parse v2 + OCR fallback ──
     if (ext === '.pdf') {
       console.log('[extractText] 使用 pdf-parse v2 提取 PDF...');
       const buf = await fs.readFile(filePath);
       const parser = new PDFParse({ data: buf });
       try {
         const result = await parser.getText();
-        const text = normalizeText(result.text || '');
+        let text = normalizeText(result.text || '');
         console.log(`[extractText] PDF 提取完成, 长度: ${text.length}`);
-        if (!text) return { kind: 'error', text: '', error: 'PDF 提取内容为空' };
+
+        if (!text) {
+          text = await ocrPdfBuffer(buf);
+          if (!text) return { kind: 'error', text: '', error: 'PDF 为扫描件且 OCR 未识别到文本' };
+        }
+
         return { kind: 'ok', text };
       } finally {
         await parser.destroy().catch(() => { });
@@ -97,6 +144,44 @@ export async function extractTextFromFile(filePath: string): Promise<TextExtract
       const text = extractExcelText(buf);
       console.log(`[extractText] Excel 提取完成, 长度: ${text.length}`);
       if (!text) return { kind: 'error', text: '', error: `Excel (${ext}) 提取内容为空` };
+      return { kind: 'ok', text };
+    }
+
+    // ── 邮件: .eml (RFC 2822) ──
+    if (ext === '.eml') {
+      console.log('[extractText] 使用 mailparser 提取 .eml ...');
+      const buf = await fs.readFile(filePath);
+      const parsed = await simpleParser(buf);
+
+      const from = parsed.from?.text || '';
+      const to = parsed.to?.text || '';
+      const cc = parsed.cc?.text || '';
+      const date = parsed.date ? parsed.date.toISOString() : '';
+      const subject = parsed.subject || '';
+      const body = parsed.text || parsed.html?.replace(/<[^>]*>/g, ' ') || '';
+
+      const text = formatEmailText({ from, to, cc, date, subject, body });
+      console.log(`[extractText] .eml 提取完成, 长度: ${text.length}`);
+      if (!text || text.length < 30) return { kind: 'error', text: '', error: '邮件内容为空' };
+      return { kind: 'ok', text };
+    }
+
+    // ── 邮件: .msg (Outlook) ──
+    if (ext === '.msg') {
+      console.log('[extractText] 使用 msgreader 提取 .msg ...');
+      const buf = await fs.readFile(filePath);
+      const reader = new MsgReader(buf);
+      const fileData = reader.getFileData();
+
+      const from = fileData.senderName || fileData.senderEmail || '';
+      const to = (fileData.recipients || []).map((r: any) => r.name || r.email).join(', ');
+      const date = fileData.creationTime || fileData.lastModificationTime || '';
+      const subject = fileData.subject || '';
+      const body = fileData.body || '';
+
+      const text = formatEmailText({ from, to, date, subject, body });
+      console.log(`[extractText] .msg 提取完成, 长度: ${text.length}`);
+      if (!text || text.length < 30) return { kind: 'error', text: '', error: 'Outlook 邮件内容为空' };
       return { kind: 'ok', text };
     }
 

@@ -9,13 +9,13 @@
     "dev": "concurrently -k \"npm:dev:renderer\" \"npm:dev:electron\"",
     "dev:renderer": "vite",
     "dev:electron": "concurrently -k \"npm:dev:main\" \"npm:dev:preload\" \"npm:dev:launch\"",
-    "dev:main": "esbuild src/main/index.ts --bundle --platform=node --external:electron --external:pdf-parse --external:mammoth --external:word-extractor --external:xlsx --outfile=dist-electron/main/index.js --watch",
+    "dev:main": "esbuild src/main/index.ts --bundle --platform=node --external:electron --external:pdf-parse --external:mammoth --external:word-extractor --external:xlsx --external:mailparser --external:@kenjiuno/msgreader --external:tesseract.js --outfile=dist-electron/main/index.js --watch",
     "dev:preload": "esbuild src/preload/index.ts --bundle --platform=node --external:electron --outfile=dist-electron/preload/index.js --watch",
     "dev:launch": "wait-on tcp:5173 dist-electron/main/index.js dist-electron/preload/index.js && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 nodemon --watch dist-electron --ext js --exec \"electron .\"",
     "build": "npm run build:renderer && npm run build:electron",
     "build:renderer": "vite build",
     "build:electron": "npm run build:main && npm run build:preload",
-    "build:main": "esbuild src/main/index.ts --bundle --platform=node --external:electron --external:pdf-parse --external:mammoth --external:word-extractor --external:xlsx --outfile=dist-electron/main/index.js",
+    "build:main": "esbuild src/main/index.ts --bundle --platform=node --external:electron --external:pdf-parse --external:mammoth --external:word-extractor --external:xlsx --external:mailparser --external:@kenjiuno/msgreader --external:tesseract.js --outfile=dist-electron/main/index.js",
     "build:preload": "esbuild src/preload/index.ts --bundle --platform=node --external:electron --outfile=dist-electron/preload/index.js",
     "package:win": "npm run build && electron-builder --win nsis",
     "typecheck": "tsc --noEmit -p tsconfig.renderer.json && tsc --noEmit -p tsconfig.electron.json"
@@ -45,13 +45,16 @@
     }
   },
   "dependencies": {
+    "@kenjiuno/msgreader": "^1.28.0",
     "fast-fuzzy": "^1.12.0",
     "js-yaml": "^4.1.1",
+    "mailparser": "^3.9.3",
     "mammoth": "^1.11.0",
     "marked": "^17.0.4",
     "pdf-parse": "^2.4.5",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "tesseract.js": "^6.0.1",
     "word-extractor": "^1.0.4",
     "xlsx": "^0.18.5"
   },
