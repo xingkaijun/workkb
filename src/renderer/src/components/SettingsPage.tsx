@@ -179,63 +179,36 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
     return (
         <div className={`settings-page ${isActive ? 'active' : ''}`}>
             <div className="settings-two-col">
-
-                {/* ═══ 左栏：设置 ═══ */}
                 <div className="settings-left">
-
-                    {/* 工作目录 */}
-                    <div className="settings-section">
-                        <div className="settings-section-title">目录路径配置</div>
-
-                        <div className="settings-row">
-                            <div className="settings-label">
-                                知识库根目录
-                                <div className="settings-sublabel">Notes Root</div>
-                            </div>
-                            <div className="settings-control">
-                                <input className="settings-input" type="text" readOnly value={ai.notesRoot} placeholder="点击右侧选择" />
-                                <button className="browse-btn" onClick={() => void onBrowseNotesRoot()}>浏览</button>
-                            </div>
-                        </div>
-
-                        <div className="settings-row">
-                            <div className="settings-label">
-                                归档目录
-                                <div className="settings-sublabel">Destination Dir</div>
-                            </div>
-                            <div className="settings-control">
-                                <input className="settings-input" type="text" readOnly value={settings.destinationDir} placeholder="选择存放原文件目录 (可选)" />
-                                <button className="browse-btn" onClick={() => void onBrowseDestination()}>浏览</button>
-                            </div>
-                        </div>
-
-                        <div className="settings-row">
-                            <div className="settings-label">
-                                笔记分类子目录
-                                <div className="settings-sublabel">Category</div>
-                            </div>
-                            <div className="settings-control">
-                                <input
-                                    className="settings-input" type="text"
-                                    value={ai.notesCategory} placeholder="例如: Inbox"
-                                    onChange={(e) => updateAi({ notesCategory: e.target.value })}
-                                />
-                            </div>
+                    {/* 快速指南 */}
+                    <div className="settings-section" style={{ background: 'var(--primary-dim)', borderColor: 'var(--border-bright)' }}>
+                        <div className="settings-section-title" style={{ color: 'var(--primary)' }}>📖 快速参数指南</div>
+                        <div className="settings-label" style={{ fontSize: '12px', lineHeight: 1.6 }}>
+                            <ol style={{ paddingLeft: '20px', margin: 0 }}>
+                                <li>在右侧列表中选择或新建 <b>行为规则</b>。</li>
+                                <li>规则顶部的 <code>YAML frontmatter</code> 负责控制各项目录：
+                                    <ul style={{ paddingLeft: '16px', marginTop: '4px', color: 'var(--text-1)' }}>
+                                        <li><b>notesRoot</b>: 生成的 .md 笔记的存储根目录</li>
+                                        <li><b>destinationDir</b>: 拖拽文件的附件归档目录</li>
+                                        <li><b>notesCategory</b>: 保存至根目录下的哪个分类子文件夹</li>
+                                    </ul>
+                                </li>
+                                <li style={{ marginTop: '4px' }}>保存规则后，上述目录路径将自动生效。下方只需配置基本文件策略及 AI 引擎即可。</li>
+                            </ol>
                         </div>
                     </div>
 
-                    {/* 文件选项 */}
+                    {/* 设定组：文件选项 */}
                     <div className="settings-section">
                         <div className="settings-section-title">文件处理策略</div>
 
                         <div className="settings-row">
                             <div className="settings-label">
-                                日期文件夹格式
-                                <div className="settings-sublabel">Date Folder</div>
+                                <div>日期文件夹格式</div>
+                                <div className="settings-sublabel">笔记归档时按日(YYYY-MM-DD)、按月或不分组</div>
                             </div>
                             <div className="settings-control">
-                                <select className="settings-select" value={settings.dateFolderMode}
-                                    onChange={(e) => update({ dateFolderMode: e.target.value as AppSettings['dateFolderMode'] })}>
+                                <select className="settings-select" value={settings.dateFolderMode} onChange={(e) => update({ dateFolderMode: e.target.value as AppSettings['dateFolderMode'] })}>
                                     <option value="day">YYYY-MM-DD</option>
                                     <option value="month">YYYY-MM</option>
                                     <option value="none">None</option>
@@ -245,13 +218,12 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
 
                         <div className="settings-row">
                             <div className="settings-label">
-                                保留原始文件名
-                                <div className="settings-sublabel">Keep Original Filename</div>
+                                <div>保留原始文件名</div>
+                                <div className="settings-sublabel">开启后附件保留原文件名，否则使用生成的标题重命名</div>
                             </div>
-                            <div className="settings-control" style={{ justifyContent: 'flex-end' }}>
+                            <div className="settings-control">
                                 <label className="toggle-switch">
-                                    <input type="checkbox" checked={settings.preserveFilename}
-                                        onChange={(e) => update({ preserveFilename: e.target.checked })} />
+                                    <input type="checkbox" checked={settings.preserveFilename} onChange={(e) => update({ preserveFilename: e.target.checked })} />
                                     <div className="toggle-track"></div>
                                     <div className="toggle-thumb"></div>
                                 </label>
@@ -259,60 +231,52 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
                         </div>
                     </div>
 
-                    {/* AI 配置 */}
+                    {/* 设定组：AI 配置 */}
                     <div className="settings-section">
                         <div className="settings-section-title">AI 引擎配置</div>
 
                         <div className="settings-row">
                             <div className="settings-label">
-                                启用 AI 解析
-                                <div className="settings-sublabel">AI Engine</div>
+                                <div>启用 AI 解析</div>
+                                <div className="settings-sublabel">关闭后仅执行文件归档，不调用 AI 处理内容</div>
                             </div>
-                            <div className="settings-control" style={{ justifyContent: 'flex-end' }}>
+                            <div className="settings-control">
                                 <label className="toggle-switch">
-                                    <input type="checkbox" checked={ai.enabled}
-                                        onChange={(e) => updateAi({ enabled: e.target.checked })} />
+                                    <input type="checkbox" checked={ai.enabled} onChange={(e) => updateAi({ enabled: e.target.checked })} />
                                     <div className="toggle-track"></div>
                                     <div className="toggle-thumb"></div>
                                 </label>
                             </div>
                         </div>
 
-                        <div className="settings-row two-col">
+                        <div className="settings-row two-col" style={{ alignItems: 'flex-start' }}>
                             <div className="settings-label">
-                                Base URL & 模型
-                                <div className="settings-sublabel">Model Config</div>
+                                <div>Base URL & 模型</div>
+                                <div className="settings-sublabel">OpenAI 兼容端点 API 地址和请求所需的模型名称</div>
                             </div>
-                            <div className="settings-control">
-                                <input className="settings-input" type="text" value={openai.baseUrl}
-                                    placeholder="https://api.openai.com/v1"
-                                    onChange={(e) => updateOpenAi({ baseUrl: e.target.value })} />
-                                <input className="settings-input" type="text" value={openai.model}
-                                    placeholder="gpt-4o"
-                                    onChange={(e) => updateOpenAi({ model: e.target.value })} />
+                            <div className="settings-control" style={{ flexDirection: 'column' }}>
+                                <input className="settings-input" type="text" value={openai.baseUrl} placeholder="URL" onChange={(e) => updateOpenAi({ baseUrl: e.target.value })} />
+                                <input className="settings-input" type="text" value={openai.model} placeholder="Model" onChange={(e) => updateOpenAi({ model: e.target.value })} />
                             </div>
                         </div>
 
                         <div className="settings-row">
                             <div className="settings-label">
-                                API 密钥
-                                <div className="settings-sublabel">API Key</div>
+                                <div>API 密钥</div>
+                                <div className="settings-sublabel">用于请求 AI 服务的 API Key，本地加密存储</div>
                             </div>
                             <div className="settings-control">
-                                <input className="settings-input" type="password" value={openai.apiKey}
-                                    placeholder="sk-••••••••••••••••"
-                                    onChange={(e) => updateOpenAi({ apiKey: e.target.value })} />
+                                <input className="settings-input" type="password" value={openai.apiKey} placeholder="sk-••••••••••••••••" onChange={(e) => updateOpenAi({ apiKey: e.target.value })} />
                             </div>
                         </div>
 
                         <div className="settings-row">
                             <div className="settings-label">
-                                接口端点模式
-                                <div className="settings-sublabel">Endpoint Mode</div>
+                                <div>接口端点模式</div>
+                                <div className="settings-sublabel">Auto: 自动探测；或手动选择 Responses / Chat 端点</div>
                             </div>
                             <div className="settings-control">
-                                <select className="settings-select" value={openai.endpointMode}
-                                    onChange={(e) => updateOpenAi({ endpointMode: e.target.value as any })}>
+                                <select className="settings-select" value={openai.endpointMode} onChange={(e) => updateOpenAi({ endpointMode: e.target.value as any })}>
                                     <option value="auto">Auto</option>
                                     <option value="responses">Responses API</option>
                                     <option value="chat_completions">Chat Completions</option>
@@ -322,83 +286,69 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
 
                         <div className="settings-row two-col">
                             <div className="settings-label">
-                                Temperature / Max Chars
-                                <div className="settings-sublabel">Generation Params</div>
+                                <div>参数限制</div>
+                                <div className="settings-sublabel">左: 温度(越高越发散) 右: 达到最大字符截断处理</div>
                             </div>
                             <div className="settings-control">
-                                <input className="settings-input" type="number" step="0.1" min="0" max="2"
-                                    value={openai.temperature} placeholder="Temp"
-                                    onChange={(e) => updateOpenAi({ temperature: Number(e.target.value) })} />
-                                <input className="settings-input" type="number"
-                                    value={ai.maxCharsForAi} placeholder="Max Chars"
-                                    onChange={(e) => updateAi({ maxCharsForAi: Number(e.target.value) })} />
+                                <input className="settings-input" type="number" step="0.1" min="0" max="2" value={openai.temperature} placeholder="Temp" onChange={(e) => updateOpenAi({ temperature: Number(e.target.value) })} />
+                                <input className="settings-input" type="number" value={ai.maxCharsForAi} placeholder="Max" onChange={(e) => updateAi({ maxCharsForAi: Number(e.target.value) })} />
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {/* ═══ 右栏：规则编辑器 ═══ */}
+                {/* 右侧：规则区 */}
                 <div className="settings-right">
                     <div className="settings-section rule-panel">
-                        <div className="settings-section-title">AI 行为规则</div>
+                        <div className="settings-section-title">AI 行为规则编辑器</div>
 
                         {!ai.notesRoot ? (
-                            <div className="rule-empty-hint">
-                                请先在左侧配置「知识库根目录」
+                            <div style={{ textAlign: 'center', padding: '24px 16px' }}>
+                                <div style={{ fontSize: '13px', color: 'var(--text-1)', marginBottom: '12px', lineHeight: 1.6 }}>
+                                    首次使用需要先选择<b>知识库根目录</b>
+                                    <div style={{ fontSize: '11px', color: 'var(--text-3)', marginTop: '4px' }}>
+                                        选择后会自动创建 _rules 目录并加载默认规则模板
+                                    </div>
+                                </div>
+                                <button
+                                    className="action-btn"
+                                    style={{ width: 'auto', padding: '8px 20px', fontSize: '13px' }}
+                                    onClick={async () => {
+                                        const picked = await window.workkb.pickDestination();
+                                        if (picked.ok && picked.data) {
+                                            updateAi({ notesRoot: picked.data });
+                                            await window.workkb.initSampleRules(picked.data);
+                                        }
+                                    }}
+                                >
+                                    📂 选择知识库目录
+                                </button>
                             </div>
                         ) : (
                             <>
-                                {/* 文件选择行 */}
                                 <div className="rule-toolbar">
                                     <select
-                                        className="settings-select rule-select"
                                         value={ai.ruleFile}
                                         onChange={(e) => updateAi({ ruleFile: e.target.value })}
+                                        className="settings-select rule-select"
                                     >
-                                        <option value="">（未选择）</option>
+                                        <option value="">（未选择规则文件）</option>
                                         {ruleFiles.map((f) => (
                                             <option key={f} value={f}>{f}</option>
                                         ))}
                                     </select>
-                                    <button className="rule-icon-btn" onClick={() => void onRefreshRuleFiles()} title="刷新文件列表">
-                                        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                                            <path d="M10.5 6a4.5 4.5 0 11-1.2-3.06" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                                            <path d="M10.5 1.5v2h-2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-                                        </svg>
-                                    </button>
-                                    <button
-                                        className="rule-icon-btn"
-                                        onClick={() => { setIsCreating(true); setCreateValue(''); }}
-                                        title="新建规则"
-                                    >
-                                        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                                            <path d="M6 2v8M2 6h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                                        </svg>
-                                    </button>
+                                    <button className="rule-icon-btn" onClick={() => void onRefreshRuleFiles()} title="刷新">↻</button>
+                                    <button className="rule-icon-btn" onClick={() => { setIsCreating(true); setCreateValue(''); }} title="新建">＋</button>
                                     {ai.ruleFile && (
-                                        <>
-                                            <button
-                                                className="rule-icon-btn"
-                                                onClick={() => { setIsRenaming(true); setRenameValue(ai.ruleFile.replace(/\.md$/i, '')); }}
-                                                title="重命名"
-                                            >
-                                                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                                                    <path d="M8.5 1.5l2 2-7 7H1.5V8.5l7-7z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-                                                </svg>
-                                            </button>
-                                            <button
-                                                className="rule-icon-btn"
-                                                style={{ marginLeft: 'auto', width: 'auto', padding: '0 8px', fontSize: '12px' }}
-                                                onClick={() => setPreviewMode(!previewMode)}
-                                                title="切换编辑/预览"
-                                            >
-                                                {previewMode ? '✏️ 编辑' : '👁 预览'}
-                                            </button>
-                                        </>
+                                        <button className="rule-icon-btn" onClick={() => { setIsRenaming(true); setRenameValue(ai.ruleFile.replace(/\.md$/i, '')); }} title="重命名">✎</button>
+                                    )}
+                                    {ai.ruleFile && (
+                                        <button className="rule-icon-btn action-btn text-button" style={{ width: 'auto', padding: '0 8px', fontSize: '11px' }} onClick={() => setPreviewMode(!previewMode)} title="切换编辑/预览">
+                                            {previewMode ? '编辑' : '预览'}
+                                        </button>
                                     )}
                                 </div>
 
-                                {/* 新建浮层 */}
                                 {isCreating && (
                                     <div className="rule-rename-bar">
                                         <input
@@ -407,16 +357,14 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
                                             value={createValue}
                                             onChange={(e) => setCreateValue(e.target.value)}
                                             onKeyDown={(e) => { if (e.key === 'Enter') void onCreateConfirm(); if (e.key === 'Escape') setIsCreating(false); }}
-                                            placeholder="输入新规则文件名"
+                                            placeholder="输入新文件名"
                                             autoFocus
                                         />
-                                        <span className="rule-rename-ext">.md</span>
                                         <button className="browse-btn" onClick={() => void onCreateConfirm()}>创建</button>
                                         <button className="browse-btn" onClick={() => setIsCreating(false)}>取消</button>
                                     </div>
                                 )}
 
-                                {/* 重命名浮层 */}
                                 {isRenaming && (
                                     <div className="rule-rename-bar">
                                         <input
@@ -428,13 +376,11 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
                                             placeholder="输入新文件名"
                                             autoFocus
                                         />
-                                        <span className="rule-rename-ext">.md</span>
                                         <button className="browse-btn" onClick={() => void onRenameConfirm()}>确认</button>
                                         <button className="browse-btn" onClick={() => setIsRenaming(false)}>取消</button>
                                     </div>
                                 )}
 
-                                {/* 编辑器 */}
                                 {ai.ruleFile ? (
                                     <div className="rule-editor-wrap">
                                         {previewMode ? (
@@ -452,30 +398,28 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
                                             />
                                         )}
                                         <div className="rule-editor-footer">
-                                            <span className="rule-editor-status">
+                                            <div className="rule-editor-status">
                                                 {ruleMsg && <span className={ruleMsg.startsWith('已') ? 'rule-ok' : 'rule-err'}>{ruleMsg}</span>}
                                                 {!ruleMsg && ruleDirty && <span className="rule-dirty">● 未保存</span>}
-                                                {!ruleMsg && !ruleDirty && ai.ruleFile && <span style={{ color: 'var(--text-3)' }}>已同步</span>}
-                                            </span>
+                                                {!ruleMsg && !ruleDirty && <span style={{ color: 'var(--text-3)' }}>已同步</span>}
+                                            </div>
                                             <button
-                                                className="browse-btn rule-save-btn"
+                                                className="action-btn rule-save-btn"
+                                                style={{ height: '28px', fontSize: '12px' }}
                                                 disabled={!ruleDirty || ruleSaving}
                                                 onClick={() => void onSaveRule()}
                                             >
-                                                {ruleSaving ? '保存中...' : '💾 保存'}
+                                                {ruleSaving ? '保存中...' : '保存更改'}
                                             </button>
                                         </div>
                                     </div>
                                 ) : (
-                                    <div className="rule-empty-hint">
-                                        从上方下拉菜单中选择一个 .md 文件
-                                    </div>
+                                    <div className="rule-empty-hint" style={{ marginTop: '10px' }}>请在上方选择文件来编辑</div>
                                 )}
                             </>
                         )}
                     </div>
                 </div>
-
             </div>
         </div>
     );

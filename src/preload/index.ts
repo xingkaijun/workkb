@@ -45,11 +45,22 @@ const api = {
   ): Promise<ApiResponse<{ notePath: string }>> =>
     ipcRenderer.invoke('ai:process-text-only', { text, settings, appendTarget }),
 
+  // Batch AI processing
+  processBatch: (
+    items: DropItem[],
+    settings: AppSettings,
+    userDescription?: string,
+    appendTarget?: string
+  ): Promise<ApiResponse<{ notePath: string }>> =>
+    ipcRenderer.invoke('ai:process-batch', { items, settings, userDescription, appendTarget }),
+
   // Notes search
-  searchNotes: (query: string): Promise<ApiResponse<{ title: string; path: string }[]>> =>
-    ipcRenderer.invoke('notes:search', query),
+  searchNotes: (query: string, notesRoot: string): Promise<ApiResponse<{ title: string; path: string }[]>> =>
+    ipcRenderer.invoke('notes:search', { query, notesRoot }),
 
   // 行为规则文件管理
+  initSampleRules: (notesRoot: string): Promise<ApiResponse<boolean>> =>
+    ipcRenderer.invoke('rule:init-samples', notesRoot),
   listRuleFiles: (notesRoot: string): Promise<ApiResponse<string[]>> =>
     ipcRenderer.invoke('rule:list-files', notesRoot),
   readRule: (notesRoot: string, fileName: string): Promise<ApiResponse<string>> =>
@@ -60,8 +71,8 @@ const api = {
     ipcRenderer.invoke('rule:generate', { ruleName, settings }),
   readNoteContent: (notePath: string): Promise<ApiResponse<string>> =>
     ipcRenderer.invoke('note:read-content', notePath),
-  previewAi: (item: DropItem | undefined, text: string | undefined, settings: AppSettings, userDescription?: string): Promise<ApiResponse<string>> =>
-    ipcRenderer.invoke('ai:preview', { item, text, settings, userDescription }),
+  previewAi: (items: DropItem[] | undefined, text: string | undefined, settings: AppSettings, userDescription?: string): Promise<ApiResponse<string>> =>
+    ipcRenderer.invoke('ai:preview', { items, text, settings, userDescription }),
 
   // AI progress events
   onAiProgress: (cb: (ev: AiProgressEvent) => void): (() => void) => {

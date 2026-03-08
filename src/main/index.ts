@@ -4,7 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { DEFAULT_SETTINGS } from './defaults';
 import { dropFiles, toDropItems } from './dropper';
 import { loadSettings, saveSettings } from './settings';
-import { processAiToMd, processTextOnlyToMd } from './ai/pipeline';
+import { processAiToMd, processTextOnlyToMd, processBatchToMd } from './ai/pipeline';
 import { buildNotesIndex, findBestMatch } from './ai/notesIndex';
 import { getRulesDir, getRulePath } from './rulesDir';
 import type { ApiResponse, AiProgressEvent, AppSettings, DropItem, DropResult } from './types';
@@ -226,6 +226,55 @@ ipcMain.handle(
   }
 );
 
+// ── AI Processing (batch files) ──
+ipcMain.handle(
+  'ai:process-batch',
+  async (
+    _event,
+    payload: { items: DropItem[]; settings: AppSettings; userDescription?: string; appendTarget?: string }
+  ): Promise<ApiResponse<{ notePath: string }>> => {
+    const safeSettings: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      ...payload.settings,
+      aiToMd: {
+        ...DEFAULT_SETTINGS.aiToMd,
+        ...(payload.settings?.aiToMd ?? {}),
+        openai: {
+          ...DEFAULT_SETTINGS.aiToMd.openai,
+          ...(payload.settings?.aiToMd?.openai ?? {})
+        }
+      }
+    };
+
+    const send = (ev: AiProgressEvent): void => {
+      try {
+        const win = BrowserWindow.getAllWindows()[0];
+        win?.webContents.send('ai:progress', ev);
+      } catch {
+        // ignore
+      }
+    };
+
+    try {
+      const batchId = 'batch-' + Date.now();
+      send({ itemId: batchId, stage: 'pending' });
+      const res = await processBatchToMd({
+        items: payload.items,
+        settings: safeSettings,
+        onProgress: send,
+        userDescription: payload.userDescription,
+        appendTarget: payload.appendTarget
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      return { ok: true, data: { notePath: res.notePath } };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'AI processing failed';
+      send({ itemId: 'batch', stage: 'error', error: msg });
+      return { ok: false, error: msg };
+    }
+  }
+);
+
 // ── AI Processing (text only, no file) ──
 ipcMain.handle(
   'ai:process-text-only',
@@ -275,10 +324,9 @@ ipcMain.handle(
 // ── Notes Search ──
 ipcMain.handle(
   'notes:search',
-  async (_event, query: string): Promise<ApiResponse<{ title: string; path: string }[]>> => {
+  async (_event, payload: { query: string; notesRoot: string }): Promise<ApiResponse<{ title: string; path: string }[]>> => {
     try {
-      const settings = await loadSettings();
-      const notesRoot = settings.aiToMd?.notesRoot;
+      const { query, notesRoot } = payload;
       if (!notesRoot) return { ok: true, data: [] };
 
       const index = await buildNotesIndex(notesRoot);
@@ -297,6 +345,33 @@ ipcMain.handle(
 );
 
 // ── 行为规则文件管理 ──
+
+// 列出 _rules 目录下所有 .md 文件
+// 首次设置 notesRoot 后，前端可调用此接口触发默认规则复制
+ipcMain.handle('rule:init-samples', async (_event, notesRoot: string): Promise<ApiResponse<boolean>> => {
+  try {
+    if (!notesRoot) return { ok: false, error: '未提供 notesRoot' };
+    // 确保 notesRoot 和 _rules 目录存在
+    await fs.mkdir(notesRoot, { recursive: true });
+    const rulesDir = getRulesDir(notesRoot);
+    await fs.mkdir(rulesDir, { recursive: true });
+    // 复制 sample-rules
+    const sampleDir = path.join(app.getAppPath(), 'sample-rules');
+    try {
+      const samples = await fs.readdir(sampleDir);
+      for (const file of samples) {
+        if (file.toLowerCase().endsWith('.md')) {
+          const src = path.join(sampleDir, file);
+          const dest = path.join(rulesDir, file);
+          try { await fs.access(dest); } catch { await fs.copyFile(src, dest); }
+        }
+      }
+    } catch { /* sample-rules 不存在则跳过 */ }
+    return { ok: true, data: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : '初始化失败' };
+  }
+});
 
 // 列出 _rules 目录下所有 .md 文件
 ipcMain.handle('rule:list-files', async (_event, notesRoot: string): Promise<ApiResponse<string[]>> => {
@@ -358,8 +433,11 @@ ipcMain.handle('rule:generate', async (_event, payload: { ruleName: string; sett
 
 \`\`\`markdown
 ---
+# notesRoot: 知识库的根目录（生成的 .md 笔记存放路径）
 notesRoot: "${aiSettings.notesRoot.replace(/\\/g, '\\\\')}"
+# destinationDir: 提取附件并进行原始文件归档的专用目录
 destinationDir: "${payload.settings.destinationDir.replace(/\\/g, '\\\\')}"
+# notesCategory: 笔记将保存在 notesRoot 之下的某个指定分类子文件夹内
 notesCategory: "${aiSettings.notesCategory}"
 ---
 # <此处填入基于规则名称的标题>
@@ -407,7 +485,7 @@ ipcMain.handle('note:read-content', async (_event, notePath: string): Promise<Ap
 import { previewAiBody } from './ai/pipeline';
 
 ipcMain.handle('ai:preview', async (_event, payload: {
-  item?: DropItem;
+  items?: DropItem[];
   text?: string;
   settings: AppSettings;
   userDescription?: string;
@@ -426,7 +504,7 @@ ipcMain.handle('ai:preview', async (_event, payload: {
       }
     };
     const res = await previewAiBody({
-      item: payload.item,
+      items: payload.items,
       text: payload.text,
       settings: safeSettings,
       userDescription: payload.userDescription
