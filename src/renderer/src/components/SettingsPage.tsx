@@ -97,15 +97,23 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
     async function onSaveRule(): Promise<void> {
         if (!ai.notesRoot || !ai.ruleFile) return;
         setRuleSaving(true); setRuleMsg('');
-
         let contentToSave = ruleContent;
         const fmMatch = contentToSave.match(/^---\r?\n([\s\S]*?)\r?\n---/);
         if (fmMatch) {
-            let fm = fmMatch[1];
-            fm = fm.replace(/notesRoot:\s*".*?"/, `notesRoot: "${ai.notesRoot.replace(/\\/g, '\\\\')}"`);
-            fm = fm.replace(/destinationDir:\s*".*?"/, `destinationDir: "${settings.destinationDir.replace(/\\/g, '\\\\')}"`);
-            fm = fm.replace(/notesCategory:\s*".*?"/, `notesCategory: "${ai.notesCategory}"`);
-            contentToSave = contentToSave.replace(/^---\r?\n[\s\S]*?\r?\n---/, `---\n${fm}\n---`);
+            const frontmatter = fmMatch[1];
+            const newNotesRoot = (frontmatter.match(/notesRoot:\s*"(.*?)"/)?.[1] || frontmatter.match(/notesRoot:\s*([^"\r\n]+)/)?.[1] || '').trim();
+            const newDestDir = (frontmatter.match(/destinationDir:\s*"(.*?)"/)?.[1] || frontmatter.match(/destinationDir:\s*([^"\r\n]+)/)?.[1] || '').trim();
+            const newNotesCategory = (frontmatter.match(/notesCategory:\s*"(.*?)"/)?.[1] || frontmatter.match(/notesCategory:\s*([^"\r\n]+)/)?.[1] || '').trim();
+
+            if (newDestDir && newDestDir !== settings.destinationDir) {
+                update({ destinationDir: newDestDir });
+            }
+            if ((newNotesRoot && newNotesRoot !== ai.notesRoot) || (newNotesCategory && newNotesCategory !== ai.notesCategory)) {
+                updateAi({
+                    ...(newNotesRoot && newNotesRoot !== ai.notesRoot ? { notesRoot: newNotesRoot } : {}),
+                    ...(newNotesCategory && newNotesCategory !== ai.notesCategory ? { notesCategory: newNotesCategory } : {})
+                });
+            }
         }
 
         const res = await window.workkb.saveRule(ai.notesRoot, ai.ruleFile, contentToSave);
