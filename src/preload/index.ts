@@ -71,6 +71,11 @@ const api = {
     ipcRenderer.invoke('rule:generate', { ruleName, settings }),
   readNoteContent: (notePath: string): Promise<ApiResponse<string>> =>
     ipcRenderer.invoke('note:read-content', notePath),
+  exportXlsx: (
+    sheets: { name: string; data: any[][] }[],
+    defaultFileName?: string
+  ): Promise<ApiResponse<string>> =>
+    ipcRenderer.invoke('export:xlsx', { sheets, defaultFileName }),
   previewAi: (items: DropItem[] | undefined, text: string | undefined, settings: AppSettings, userDescription?: string): Promise<ApiResponse<string>> =>
     ipcRenderer.invoke('ai:preview', { items, text, settings, userDescription }),
 

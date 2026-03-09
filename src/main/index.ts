@@ -489,6 +489,40 @@ ipcMain.handle('note:read-content', async (_event, notePath: string): Promise<Ap
   }
 });
 
+ipcMain.handle(
+  'export:xlsx',
+  async (
+    _event,
+    payload: {
+      sheets: { name: string; data: any[][] }[];
+      defaultFileName?: string;
+    }
+  ): Promise<ApiResponse<string>> => {
+    try {
+      const XLSX = require('xlsx');
+      const wb = XLSX.utils.book_new();
+
+      for (const sheet of payload.sheets) {
+        const ws = XLSX.utils.aoa_to_sheet(sheet.data);
+        XLSX.utils.book_append_sheet(wb, ws, sheet.name || 'Sheet1');
+      }
+
+      const { canceled, filePath } = await dialog.showSaveDialog({
+        title: '导出 Excel',
+        defaultPath: payload.defaultFileName || 'export.xlsx',
+        filters: [{ name: 'Excel', extensions: ['xlsx'] }]
+      });
+
+      if (canceled || !filePath) return { ok: true, data: '' };
+
+      XLSX.writeFile(wb, filePath);
+      return { ok: true, data: filePath };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : '导出失败' };
+    }
+  }
+);
+
 import { previewAiBody } from './ai/pipeline';
 
 ipcMain.handle('ai:preview', async (_event, payload: {

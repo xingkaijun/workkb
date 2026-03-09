@@ -65,3 +65,35 @@ export function fallbackMetadata(title: string, reason: string): AiNoteMetadata 
     suggested_links: []
   };
 }
+
+export function buildBatchPrompt(params: {
+  items: { item: DropItem; extractedText: string }[];
+  maxChars: number;
+  notesCategory: string;
+  userDescription?: string;
+  ruleContent?: string;
+}): OpenAiChatMessage[] {
+  const system = `You are a meticulous assistant that extracts structured note metadata for a markdown knowledge base.\n\nReturn ONLY valid JSON (no markdown, no code fences). The JSON must match this TypeScript type:\n\ninterface AiNoteMetadata {\n  title: string;\n  summary: string;\n  tags: string[];\n  fixed_fields: Record<string,string>;\n  suggested_links: string[];\n}\n\nRules:\n- title: concise, file-like, no slashes.\n- summary: (default) concise multi-line summary using bullet points. This behavior can be overridden by AI Behavior Rules below.\n- tags: short, lowercase, no spaces when possible.\n- fixed_fields: include at least { source_type, category }. optionally add { subfolder } if rules specify a subdirectory for saving.\n- suggested_links: list existing concept/note titles you think should be linked, 0-10 items.`;
+
+  let systemContent = system;
+  if (params.ruleContent) {
+    systemContent += `\n\n--- AI Behavior Rules (OVERRIDE DEFAULTS) ---\nThe following rules take precedence over any conflicting default instructions above.\n\n${params.ruleContent}`;
+  }
+
+  let user = `Batch of Multiple Files:\n\n`;
+  for (const { item, extractedText } of params.items) {
+    const text = extractedText.slice(0, Math.max(0, params.maxChars));
+    user += `File: ${item.name}${item.ext}\nPath: ${item.sourcePath}\n--- extracted text ---\n${text}\n\n`;
+  }
+
+  user += `Target category (subfolder): ${params.notesCategory}`;
+
+  if (params.userDescription?.trim()) {
+    user += `\n\nUser instructions (MUST follow):\n${params.userDescription.trim()}`;
+  }
+
+  return [
+    { role: 'system', content: systemContent },
+    { role: 'user', content: user }
+  ];
+}

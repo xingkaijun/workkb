@@ -40,6 +40,10 @@ interface WorkkbApi {
   saveRule(notesRoot: string, fileName: string, content: string): Promise<ApiResponse<boolean>>;
   generateRule(ruleName: string, settings: AppSettings): Promise<ApiResponse<string>>;
   readNoteContent(notePath: string): Promise<ApiResponse<string>>;
+  exportXlsx(
+    sheets: { name: string; data: any[][] }[],
+    defaultFileName?: string
+  ): Promise<ApiResponse<string>>;
   previewAi(items: DropItem[] | undefined, text: string | undefined, settings: AppSettings, userDescription?: string): Promise<ApiResponse<string>>;
   onAiProgress(cb: (ev: AiProgressEvent) => void): () => void;
   windowMinimize(): void;
