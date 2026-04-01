@@ -1,0 +1,412 @@
+# Kevin 20260319
+mixed-port: 7890
+allow-lan: true
+bind-address: '*'
+mode: rule
+log-level: info
+ipv6: true
+unified-delay: true
+tcp-concurrent: true
+find-process-mode: strict
+geodata-mode: true
+geox-url:
+  geoip: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat"
+  geosite: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat"
+  mmdb: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/country.mmdb"
+external-controller: 0.0.0.0:9090
+external-ui: /etc/mihomo/ui
+secret: mihomo123
+tun:
+  enable: true
+  stack: system
+  device: Meta
+  dns-hijack:
+    - any:53
+    - tcp://any:53
+  auto-route: true
+  auto-detect-interface: true
+  strict-route: false                  # ✅ 修改：true → false，解除对 Tailscale 网卡的封锁
+  route-exclude-address:               # ✅ 新增：排除 Tailscale 流量，不走 TUN
+    - 100.64.0.0/10                    #   Tailscale CGNAT 段（含 MagicDNS 100.100.100.100）
+    - fd7a:115c:a1e0::/48              #   Tailscale IPv6 段
+dns:
+  enable: true
+  listen: 0.0.0.0:5354
+  ipv6: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  respect-rules: true
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+    - 1.1.1.1
+  nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+    - https://dns.alidns.com/dns-query
+    - https://doh.pub/dns-query
+  fallback:
+    - tls://1.1.1.1:853
+    - tls://8.8.8.8:853
+    - https://dns.google/dns-query
+  fallback-filter:
+    geoip: true
+    geoip-code: CN
+    ipcidr:
+      - 240.0.0.0/4
+  proxy-server-nameserver:
+    - https://dns.alidns.com/dns-query
+    - https://doh.pub/dns-query
+    - 1.1.1.1
+  nameserver-policy:                   # ✅ 新增：Tailscale 域名走 Tailscale 自己的 DNS
+    "*.ts.net": "100.100.100.100"
+    "*.tailscale.io": "100.100.100.100"
+    "controlplane.tailscale.com": "100.100.100.100"
+    "derp.6666996.xyz": "223.5.5.5"
+  fake-ip-filter:                      # ✅ 新增：Tailscale 域名不走 fake-ip，防止 MagicDNS 污染
+    - "*.ts.net"
+    - "*.tailscale.io"
+    - "controlplane.tailscale.com"
+    - "derp.6666996.xyz"
+    - +.lan
+    - +.local
+proxies:
+  - name: 🇺🇸 ARM1
+    type: vless
+    server: 192.9.231.220
+    port: 8443
+    uuid: 84e8baab-fbf5-4137-b883-5722852a664a
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: www.cloudflare.com
+    reality-opts:
+      public-key: hPQmfGL5cj6uBWw21hod3zrDjXMRDU5tcjMNbwIyfxM
+      short-id: 2ff8f1b92f4de102
+    client-fingerprint: chrome
+  - name: 🇺🇸 AMD2
+    type: vless
+    server: 150.230.39.13
+    port: 443
+    uuid: a539fb55-00da-4f75-8986-08dc3039f7b7
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: www.cloudflare.com
+    reality-opts:
+      public-key: fPPivbZ142qZR7Oz7fMQjghP75dF6uUzhE7cVgb74TA
+      short-id: 70691e72e1948984
+    client-fingerprint: chrome
+  - name: 🇸🇬 SGP0
+    type: vless
+    server: 134.185.92.128
+    port: 28490
+    uuid: 17e0f993-a998-432f-ae58-fe3925096b27
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: www.cloudflare.com
+    reality-opts:
+      public-key: 3hhRlS2fzaBVI4Nq6dkSmx_o1fUkh413r4ejgSpKng0
+      short-id: b9c9085259943e2a
+    client-fingerprint: chrome
+  - name: 🇸🇬 SGP0-HY2
+    type: hysteria2
+    server: 134.185.92.128
+    port: 8443
+    password: OkC8gqJPzjBvpeUpsjylOw
+    sni: www.bing.com
+    skip-cert-verify: true
+    udp: true
+  - name: 🇸🇬 SGP1
+    type: vless
+    server: amd2.110329.xyz
+    port: 35705
+    uuid: 5a5ed48a-f25e-416d-8859-c803485b027e
+    network: ws
+    tls: true
+    udp: true
+    ws-opts:
+      path: /reqfq
+      headers:
+        Host: amd2.110329.xyz
+    servername: amd2.110329.xyz
+  - name: 🇸🇬 SGP2
+    type: vless
+    server: 168.138.180.27
+    port: 28491
+    uuid: 634afe7d-8cf0-4d86-85ed-f62daa649412
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: www.microsoft.com
+    reality-opts:
+      public-key: pzmKPQAs-I4RFX7zVcxwkFuiHBgl6BJjnRVJaglmqgY
+      short-id: 0503ba4050a26a20
+    client-fingerprint: chrome
+  - name: 🇺🇸 GCP-US
+    type: vless
+    server: 136.115.135.147
+    port: 443
+    uuid: 0031bc01-6153-456a-b169-f7d19cd5885f
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: www.cloudflare.com
+    reality-opts:
+      public-key: V1KbMGvM2aiLlQq9TMEHdvnbOp8_bEZ5BrMY4OCApT0
+      short-id: a94718123548bdb8
+    client-fingerprint: chrome
+  - name: 👻 STEAL3
+    type: vless
+    server: cdns.doon.eu.org
+    port: 443
+    uuid: a232950d-6923-4221-8e4f-b46c736c1848
+    network: ws
+    tls: true
+    udp: true
+    ws-opts:
+      path: /vless-argo?ed=2560
+      headers:
+        Host: koyeb.olo.us.kg
+    servername: koyeb.olo.us.kg
+    client-fingerprint: firefox
+  - name: 👻 STEAL1
+    type: vless
+    server: cdns.doon.eu.org
+    port: 443
+    uuid: a232950d-6923-4221-8e4f-b46c736c1848
+    network: ws
+    tls: true
+    udp: true
+    ws-opts:
+      path: /vless-argo?ed=2560
+      headers:
+        Host: koyeb.olo.us.kg
+    servername: koyeb.olo.us.kg
+    client-fingerprint: firefox
+  - name: 👻 STEAL2
+    type: vless
+    server: cf.877774.xyz
+    port: 443
+    uuid: fd6dc07c-2e31-e761-2222-b1d5ddcc8c1f
+    network: ws
+    tls: true
+    udp: true
+    ws-opts:
+      path: /vless-argo?ed=2560
+      headers:
+        Host: choreo.666149.xyz
+    servername: choreo.666149.xyz
+    client-fingerprint: chrome
+  - name: 🇺🇸 AMD1
+    type: vmess
+    server: sui.110329.xyz
+    port: 18046
+    uuid: 89527497-53da-41fb-c75a-55042de99f0b
+    alterId: 0
+    cipher: auto
+    udp: true
+    tls: true
+    servername: sui.110329.xyz
+    network: ws
+    ws-opts:
+      path: /fanfan
+      headers:
+        Host: sui.110329.xyz
+  - name: 🛡️ ECH-REMOTE
+    type: socks5
+    server: 192.168.71.36
+    port: 30003
+    username: Og
+    udp: true
+proxy-groups:
+  - name: 🚀 PROXY
+    type: select
+    proxies:
+      - ⚡ AUTO
+      - ⚖️ FALLBACK
+      - 🇺🇸 美国
+      - 🇸🇬 新加坡
+      - 🇺🇸 ARM1
+      - 🇺🇸 AMD2
+      - 🇸🇬 SGP1
+      - 🇸🇬 SGP2
+      - 🇸🇬 SGP0
+      - 🇸🇬 SGP0-HY2
+      - 🇺🇸 GCP-US
+      - 👻 STEAL3
+      - 👻 STEAL1
+      - 👻 STEAL2
+      - 🇺🇸 AMD1
+      - 🛡️ ECH-REMOTE
+      - DIRECT
+  - name: ⚡ AUTO
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 100
+    proxies:
+      - 🇺🇸 ARM1
+      - 🇺🇸 AMD2
+      - 🇸🇬 SGP1
+      - 🇸🇬 SGP2
+      - 🇸🇬 SGP0
+      - 🇸🇬 SGP0-HY2
+      - 🇺🇸 GCP-US
+      - 👻 STEAL3
+      - 👻 STEAL1
+      - 👻 STEAL2
+      - 🇺🇸 AMD1
+      - 🛡️ ECH-REMOTE
+  - name: ⚖️ FALLBACK
+    type: fallback
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    proxies:
+      - 🇺🇸 ARM1
+      - 🇺🇸 AMD2
+      - 🇸🇬 SGP1
+      - 🇸🇬 SGP2
+      - 🇸🇬 SGP0
+      - 🇸🇬 SGP0-HY2
+      - 🇺🇸 GCP-US
+      - 👻 STEAL3
+      - 👻 STEAL1
+      - 👻 STEAL2
+      - 🇺🇸 AMD1
+      - 🛡️ ECH-REMOTE
+  - name: 🏠 SELF
+    type: select
+    proxies:
+      - DIRECT
+      - 🚀 PROXY
+      - 🇸🇬 新加坡
+      - 🇺🇸 美国
+
+  - name: 🇺🇸 美国
+    type: select
+    proxies:
+      - 🇺🇸 AMD1
+      - 🇺🇸 ARM1
+      - 🇺🇸 AMD2
+      - 🇺🇸 GCP-US
+      - 👻 STEAL1
+      - 👻 STEAL2
+      - 👻 STEAL3
+  - name: 🇸🇬 新加坡
+    type: select
+    proxies:
+      - 🇸🇬 SGP1
+      - 🇸🇬 SGP2
+      - 🇸🇬 SGP0
+      - 🇸🇬 SGP0-HY2
+  - name: 🤖 AI
+    type: select
+    proxies:
+      - ⚡ AUTO
+      - ⚖️ FALLBACK
+      - 🇺🇸 美国
+      - 🇸🇬 新加坡
+  - name: 🐙 GitHub
+    type: select
+    proxies:
+      - 🚀 PROXY
+      - ⚖️ FALLBACK
+      - 🇺🇸 美国
+      - 🇸🇬 新加坡
+      - DIRECT
+      - ⚡ AUTO
+  - name: ☁️ Cloudflare
+    type: select
+    proxies:
+      - 🚀 PROXY
+      - ⚖️ FALLBACK
+      - 🇺🇸 美国
+      - 🇸🇬 新加坡
+      - DIRECT
+      - ⚡ AUTO
+  - name: 🚫 拦截
+    type: select
+    proxies:
+      - REJECT
+      - DIRECT
+  - name: ☁️ OneDrive
+    type: select
+    proxies:
+      - DIRECT
+      - 🚀 PROXY
+      - ⚡ AUTO
+      - ⚖️ FALLBACK
+      - 🇺🇸 美国
+      - 🇸🇬 新加坡
+  - name: Ⓜ️ Microsoft
+    type: select
+    proxies:
+      - DIRECT
+      - 🚀 PROXY
+      - ⚡ AUTO
+      - ⚖️ FALLBACK
+      - 🇺🇸 美国
+      - 🇸🇬 新加坡
+rules:
+  - DOMAIN-SUFFIX,local,DIRECT
+  - DOMAIN-SUFFIX,lan,DIRECT
+  - DOMAIN-SUFFIX,arpa,DIRECT
+  - DOMAIN-SUFFIX,ts.net,DIRECT
+  - DOMAIN-KEYWORD,tailscale,DIRECT
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,169.254.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
+  - IP-CIDR,224.0.0.0/4,DIRECT,no-resolve
+  - IP-CIDR6,fc00::/7,DIRECT,no-resolve
+  - IP-CIDR6,fe80::/10,DIRECT,no-resolve
+  - GEOSITE,category-ads-all,REJECT
+  - GEOSITE,github,🐙 GitHub
+  - GEOSITE,cloudflare,☁️ Cloudflare
+  - DOMAIN-SUFFIX,6666996.xyz,🏠 SELF
+  - DOMAIN-SUFFIX,810903.xyz,🏠 SELF
+  - DOMAIN-SUFFIX,110329.xyz,🏠 SELF
+  - IP-CIDR,136.115.135.147/32,🏠 SELF,no-resolve #GCP-US
+  - IP-CIDR,213.35.100.180/32,🏠 SELF,no-resolve #SGP1
+  - IP-CIDR,150.230.39.13/32,🏠 SELF,no-resolve #AMD2
+  - IP-CIDR,192.9.227.127/32,🏠 SELF,no-resolve #AMD1
+  - IP-CIDR,192.9.231.220/32,🏠 SELF,no-resolve #ARM 
+  - IP-CIDR,134.185.92.128/32,🏠 SELF,no-resolve #SGP0
+  - IP-CIDR,168.138.180.27/32,🏠 SELF,no-resolve #SGP2
+  - DOMAIN-KEYWORD,oracle,DIRECT
+  - DOMAIN-SUFFIX,openai.com,🤖 AI
+  - DOMAIN-SUFFIX,chatgpt.com,🤖 AI
+  - DOMAIN-SUFFIX,oaistatic.com,🤖 AI
+  - DOMAIN-SUFFIX,oaiusercontent.com,🤖 AI
+  - DOMAIN-SUFFIX,anthropic.com,🤖 AI
+  - DOMAIN-SUFFIX,claude.ai,🤖 AI
+  - DOMAIN-SUFFIX,perplexity.ai,🤖 AI
+  - DOMAIN-SUFFIX,poe.com,🤖 AI
+  - DOMAIN-SUFFIX,x.ai,🤖 AI
+  - DOMAIN-SUFFIX,grok.com,🤖 AI
+  - DOMAIN-SUFFIX,notebooklm.google.com,🤖 AI
+  - DOMAIN-KEYWORD,gemini,🤖 AI
+  - DOMAIN-KEYWORD,openrouter,🤖 AI
+  - GEOSITE,onedrive,☁️ OneDrive
+  - DOMAIN-SUFFIX,onedrive.live.com,☁️ OneDrive
+  - DOMAIN-SUFFIX,sharepoint.com,☁️ OneDrive
+  - DOMAIN-SUFFIX,1drv.com,☁️ OneDrive
+  - GEOSITE,microsoft,Ⓜ️ Microsoft
+  - DOMAIN-SUFFIX,microsoft.com,Ⓜ️ Microsoft
+  - DOMAIN-SUFFIX,msn.com,Ⓜ️ Microsoft
+  - DOMAIN-SUFFIX,live.com,Ⓜ️ Microsoft
+  - DOMAIN-SUFFIX,windows.com,Ⓜ️ Microsoft
+  - DOMAIN-SUFFIX,microsoftonline.com,Ⓜ️ Microsoft
+  - DST-PORT,7680,DIRECT # Windows Delivery Optimization
+  - GEOSITE,CN,DIRECT
+  - GEOIP,CN,DIRECT
+  - MATCH,🚀 PROXY

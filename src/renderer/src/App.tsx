@@ -98,7 +98,7 @@ export function App(): JSX.Element {
       {/* 顶部标题栏 - 可拖拽 */}
       <header className="topbar">
         <div className="topbar-drag">
-          <div className="topbar-left">
+          <div className="topbar-left" style={{ cursor: 'pointer' }} onClick={() => setPage('work')}>
             <div className="app-logo">
               <svg viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect x="1" y="1" width="5.5" height="5.5" rx="1.5" fill="white" opacity="0.95" />
@@ -114,9 +114,9 @@ export function App(): JSX.Element {
           <div className="topbar-right" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <button
               className="icon-btn"
-              title={page === 'notes' ? '返回工作台' : '笔记列表'}
+              title="笔记列表"
               onClick={() => setPage(page === 'notes' ? 'work' : 'notes')}
-              style={{ padding: '4px', background: 'transparent', border: 'none', color: page === 'notes' ? 'var(--primary)' : 'var(--text-inv)', opacity: 0.9, cursor: 'pointer' }}
+              style={{ padding: '4px', background: 'transparent', border: 'none', color: 'var(--text-inv)', opacity: page === 'notes' ? 1 : 0.65, cursor: 'pointer' }}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M4 6h16M4 12h16M4 18h16"></path>
@@ -124,9 +124,9 @@ export function App(): JSX.Element {
             </button>
             <button
               className="icon-btn"
-              title={page === 'settings' ? '返回工作台' : '设置'}
+              title="设置"
               onClick={() => setPage(page === 'settings' ? 'work' : 'settings')}
-              style={{ padding: '4px', background: 'transparent', border: 'none', color: page === 'settings' ? 'var(--primary)' : 'var(--text-inv)', opacity: 0.9, cursor: 'pointer' }}
+              style={{ padding: '4px', background: 'transparent', border: 'none', color: 'var(--text-inv)', opacity: page === 'settings' ? 1 : 0.65, cursor: 'pointer' }}
             >
               <svg width="16" height="16" viewBox="0 0 14 14" fill="none">
                 <circle cx="7" cy="7" r="2" stroke="currentColor" strokeWidth="1.4" />

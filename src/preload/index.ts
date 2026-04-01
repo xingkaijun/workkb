@@ -98,6 +98,8 @@ const api = {
     ipcRenderer.invoke('rule:generate', { ruleName, settings }),
   readNoteContent: (notePath: string): Promise<ApiResponse<string>> =>
     ipcRenderer.invoke('note:read-content', notePath),
+  saveNoteContent: (notePath: string, content: string): Promise<ApiResponse<boolean>> =>
+    ipcRenderer.invoke('note:save-content', { notePath, content }),
 
   exportXlsx: (
     sheets: { name: string; data: any[][] }[],

@@ -691,6 +691,18 @@ ipcMain.handle('note:read-content', async (_event, notePath: string): Promise<Ap
 });
 
 ipcMain.handle(
+  'note:save-content',
+  async (_event, payload: { notePath: string; content: string }): Promise<ApiResponse<boolean>> => {
+    try {
+      await fs.writeFile(payload.notePath, payload.content, 'utf8');
+      return { ok: true, data: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : '无法保存笔记' };
+    }
+  }
+);
+
+ipcMain.handle(
   'export:xlsx',
   async (
     _event,

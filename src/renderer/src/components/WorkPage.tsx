@@ -52,13 +52,12 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
   const [lastItems, setLastItems] = useState<DropItem[]>([]);
   const [lastDescription, setLastDescription] = useState('');
 
-  // 预览状态
-  const [previewNotePath, setPreviewNotePath] = useState<string | null>(null);
-  const [previewContent, setPreviewContent] = useState<string>('');
   // AI 正文预览弹窗
   const [showAiPreview, setShowAiPreview] = useState(false);
   const [aiPreviewBody, setAiPreviewBody] = useState<string>('');
   const [aiPreviewing, setAiPreviewing] = useState(false);
+  // 成功提示
+  const [successMsg, setSuccessMsg] = useState('');
 
   // 编辑确认数据
   const [confirmData, setConfirmData] = useState<{
@@ -78,9 +77,6 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
         ...prev,
         [ev.itemId]: { stage: ev.stage, message: ev.message, notePath: ev.notePath, error: ev.error, partialText: ev.partialText }
       }));
-      if (ev.stage === 'done' && ev.notePath) {
-        setPreviewNotePath(ev.notePath);
-      }
     });
     return off;
   }, []);
@@ -142,31 +138,7 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
   }
 
 
-  // 当产生需要预览的笔记路径时读取其内容
-  useEffect(() => {
-    if (!previewNotePath) {
-      setPreviewContent('');
-      return;
-    }
-    window.workkb
-      .readNoteContent(previewNotePath)
-      .then((r) => {
-        if (r.ok && r.data) {
-          // Strip out YAML frontmatter for preview if any
-          let content = r.data;
-          const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
-          if (match) {
-            content = match[2];
-          }
-          setPreviewContent(content.trim() || '(笔记内容为空)');
-        } else {
-          setPreviewContent(`无法读取笔记内容: ${r.error || '未知错误'}`);
-        }
-      })
-      .catch((err) => {
-        setPreviewContent(`读取报错: ${String(err)}`);
-      });
-  }, [previewNotePath]);
+
 
   async function addPaths(paths: string[]): Promise<void> {
     if (paths.length === 0) return;
@@ -286,7 +258,8 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
         confirmData.appendTarget
       );
       if (res.ok && res.data) {
-        setPreviewNotePath(res.data.notePath);
+        setSuccessMsg(`✅ 笔记已生成: ${res.data.notePath.split(/[/\\]/).pop()}`);
+        setTimeout(() => setSuccessMsg(''), 5000);
       } else {
         setError(res.error || '写入笔记失败');
       }
@@ -823,49 +796,10 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
           </div>
         </div>
       )}
-      {/* 笔记结果预览弹窗 */}
-      {previewNotePath && (
-        <div
-          className="preview-modal-overlay"
-          onClick={() => {
-            setPreviewNotePath(null);
-            setPreviewContent('');
-          }}
-        >
-          <div className="preview-modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="preview-modal-header">
-              <h3 style={{ margin: 0, fontSize: '15px' }}>生成结果</h3>
-              <button
-                className="close-btn"
-                onClick={() => {
-                  setPreviewNotePath(null);
-                  setPreviewContent('');
-                }}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  fontSize: '18px',
-                  color: 'var(--text-2)'
-                }}
-              >
-                ×
-              </button>
-            </div>
-            <div
-              className="preview-modal-body markdown-preview"
-              style={{
-                padding: '16px',
-                maxHeight: '60vh',
-                overflowY: 'auto',
-                background: 'var(--bg-1)',
-                borderRadius: '4px'
-              }}
-              dangerouslySetInnerHTML={{
-                __html: previewContent ? marked(previewContent) : '<p style="color: var(--text-3)">加载正文中...</p>'
-              }}
-            />
-          </div>
+      {/* 成功提示 Toast */}
+      {successMsg && (
+        <div className="success-toast">
+          {successMsg}
         </div>
       )}
 

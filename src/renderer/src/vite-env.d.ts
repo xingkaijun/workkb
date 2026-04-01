@@ -58,6 +58,7 @@ interface WorkkbApi {
   saveRule(notesRoot: string, fileName: string, content: string): Promise<ApiResponse<boolean>>;
   generateRule(ruleName: string, settings: AppSettings): Promise<ApiResponse<string>>;
   readNoteContent(notePath: string): Promise<ApiResponse<string>>;
+  saveNoteContent(notePath: string, content: string): Promise<ApiResponse<boolean>>;
   exportXlsx(
     sheets: { name: string; data: any[][] }[],
     defaultFileName?: string

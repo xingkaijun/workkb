@@ -1760,3 +1760,276 @@ body::before {
 .edit-confirm-panel .settings-row {
   margin-bottom: 0;
 }
+
+/* ── 导航 Logo 可点击 ── */
+.topbar-left {
+  -webkit-app-region: no-drag;
+  transition: opacity var(--transition);
+}
+
+.topbar-left:hover {
+  opacity: 0.8;
+}
+
+/* ── 成功 Toast ── */
+.success-toast {
+  position: fixed;
+  bottom: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--green);
+  color: white;
+  padding: 10px 24px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--shadow-lg);
+  z-index: 2000;
+  animation: toastIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  pointer-events: none;
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(20px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+/* ── 笔记页侧边栏 ── */
+.notes-sidebar {
+  width: 300px;
+  border-right: 1px solid var(--border-card);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-1);
+  overflow: hidden;
+}
+
+.notes-sidebar-header {
+  padding: 14px 14px 12px;
+  border-bottom: 1px solid var(--border-card);
+}
+
+.notes-sidebar-tree {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 4px;
+}
+
+/* ── 目录树样式 ── */
+.dir-tree-folder-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-1);
+  transition: var(--transition);
+  user-select: none;
+}
+
+.dir-tree-folder-label:hover {
+  background: var(--bg-2);
+}
+
+.dir-tree-folder-label.expanded {
+  color: var(--primary);
+}
+
+.dir-tree-arrow {
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: transform 0.2s ease;
+}
+
+.dir-tree-icon {
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+
+.dir-tree-folder-label.expanded .dir-tree-icon {
+  color: var(--primary);
+}
+
+.dir-tree-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dir-tree-count {
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--text-3);
+  background: var(--bg-2);
+  padding: 1px 6px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.dir-tree-children {
+  padding-left: 0;
+}
+
+.dir-tree-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+  font-size: 12px;
+  color: var(--text-1);
+  transition: var(--transition);
+  user-select: none;
+}
+
+.dir-tree-note:hover {
+  background: var(--bg-2);
+  color: var(--primary);
+}
+
+.dir-tree-note.selected {
+  background: var(--primary-dim);
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.dir-tree-note.search-match {
+  background: var(--amber-dim);
+}
+
+.dir-tree-note.search-match.selected {
+  background: var(--primary-dim);
+}
+
+.dir-tree-note-icon {
+  flex-shrink: 0;
+  color: var(--text-3);
+}
+
+.dir-tree-note.selected .dir-tree-note-icon {
+  color: var(--primary);
+}
+
+.dir-tree-note-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 笔记详情头部 ── */
+.note-detail-header {
+  padding: 18px 24px 12px;
+  border-bottom: 1px solid var(--border-card);
+  background: var(--bg-1);
+}
+
+.note-detail-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.note-tag {
+  font-size: 11px;
+  background: var(--primary-dim);
+  color: var(--primary);
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-weight: 500;
+  transition: var(--transition);
+}
+
+.note-tag:hover {
+  background: var(--primary);
+  color: white;
+}
+
+/* ── 笔记工具栏按钮 ── */
+.note-toolbar-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border: 1px solid var(--border-card);
+  background: var(--surface);
+  color: var(--text-2);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  cursor: pointer;
+  transition: var(--transition);
+  white-space: nowrap;
+}
+
+.note-toolbar-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.note-toolbar-btn.active {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-dim);
+}
+
+.note-toolbar-btn.save {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: white;
+}
+
+.note-toolbar-btn.save:hover {
+  opacity: 0.9;
+}
+
+.note-toolbar-btn.save:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.note-toolbar-btn.danger:hover {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+/* ── 笔记内容区 ── */
+.note-detail-body {
+  flex: 1;
+  padding: 20px 24px;
+  overflow-y: auto;
+}
+
+/* ── 笔记编辑器 ── */
+.note-editor {
+  width: 100%;
+  height: 100%;
+  min-height: 400px;
+  border: 1px solid var(--border-card);
+  border-radius: var(--radius-sm);
+  background: var(--bg-0);
+  color: var(--text-0);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.7;
+  padding: 16px;
+  resize: none;
+  outline: none;
+  transition: border-color var(--transition);
+}
+
+.note-editor:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-dim);
+}

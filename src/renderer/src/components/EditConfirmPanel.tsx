@@ -32,13 +32,13 @@ export function EditConfirmPanel({ metadata, onConfirm, onCancel, onSkip, target
   const subfolder = edited.fixed_fields?.subfolder || '';
 
   return (
-    <div className="preview-modal" onClick={onCancel}>
-      <div className="preview-modal-content edit-confirm-panel" onClick={(e) => e.stopPropagation()}>
+    <div className="preview-modal-overlay" onClick={onCancel}>
+      <div className="preview-modal-content edit-confirm-panel" onClick={(e) => e.stopPropagation()} style={{ width: '100%', height: '100%', maxWidth: '100%', maxHeight: '100%', borderRadius: 0, border: 'none' }}>
         <div className="preview-modal-header">
           <h3>编辑并确认生成</h3>
           <button className="preview-modal-close" onClick={onCancel}>✕</button>
         </div>
-        <div className="preview-modal-body" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div className="preview-modal-body" style={{ flex: 1, padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px', overflowY: 'auto' }}>
           
           <div className="settings-row" style={{ padding: 0 }}>
             <div className="settings-label" style={{ width: '80px', flexShrink: 0 }}>标题</div>
@@ -51,21 +51,21 @@ export function EditConfirmPanel({ metadata, onConfirm, onCancel, onSkip, target
             />
           </div>
 
-          <div className="settings-row" style={{ padding: 0, alignItems: 'flex-start' }}>
+          <div className="settings-row" style={{ padding: 0, alignItems: 'stretch', flex: 1, minHeight: 0 }}>
             <div className="settings-label" style={{ width: '80px', flexShrink: 0, marginTop: '8px' }}>摘要</div>
             <textarea
               className="textarea"
-              style={{ flex: 1, minHeight: '120px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '10px' }}
+              style={{ flex: 1, border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '12px', resize: 'none', fontFamily: 'inherit', lineHeight: 1.6 }}
               value={edited.summary}
               onChange={(e) => setEdited({ ...edited, summary: e.target.value })}
             />
           </div>
 
-          <div className="settings-row" style={{ padding: 0, alignItems: 'flex-start' }}>
-            <div className="settings-label" style={{ width: '80px', flexShrink: 0, marginTop: '8px' }}>标签</div>
-            <div style={{ flex: 1, display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+          <div className="settings-row" style={{ padding: 0, alignItems: 'center' }}>
+            <div className="settings-label" style={{ width: '80px', flexShrink: 0 }}>标签</div>
+            <div className="custom-scrollbar" style={{ flex: 1, display: 'flex', flexWrap: 'nowrap', gap: '8px', alignItems: 'center', overflowX: 'auto', paddingBottom: '4px' }}>
               {edited.tags.map((tag: string) => (
-                <span key={tag} style={{ background: 'var(--primary-dim)', color: 'var(--primary)', padding: '4px 10px', borderRadius: '16px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <span key={tag} style={{ flexShrink: 0, background: 'var(--primary-dim)', color: 'var(--primary)', padding: '4px 10px', borderRadius: '16px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                   #{tag}
                   <button onClick={() => handleRemoveTag(tag)} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: '14px', lineHeight: 1 }}>×</button>
                 </span>
@@ -73,7 +73,7 @@ export function EditConfirmPanel({ metadata, onConfirm, onCancel, onSkip, target
               <input
                 type="text"
                 className="settings-input"
-                style={{ width: '100px', padding: '4px 8px', fontSize: '12px' }}
+                style={{ width: '100px', padding: '4px 8px', fontSize: '12px', flexShrink: 0 }}
                 placeholder="+ 新标签"
                 value={newTag}
                 onChange={(e) => setNewTag(e.target.value)}
@@ -100,11 +100,11 @@ export function EditConfirmPanel({ metadata, onConfirm, onCancel, onSkip, target
           </div>
 
           {edited.suggested_links?.length > 0 && (
-            <div className="settings-row" style={{ padding: 0, alignItems: 'flex-start' }}>
-              <div className="settings-label" style={{ width: '80px', flexShrink: 0, marginTop: '8px' }}>关联笔记</div>
-              <div style={{ flex: 1, display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            <div className="settings-row" style={{ padding: 0, alignItems: 'center' }}>
+              <div className="settings-label" style={{ width: '80px', flexShrink: 0 }}>关联笔记</div>
+              <div className="custom-scrollbar" style={{ flex: 1, display: 'flex', flexWrap: 'nowrap', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
                 {edited.suggested_links.map((link: string) => (
-                  <span key={link} style={{ background: 'var(--bg-2)', color: 'var(--text-1)', padding: '4px 10px', borderRadius: '16px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <span key={link} style={{ flexShrink: 0, background: 'var(--bg-2)', color: 'var(--text-1)', padding: '4px 10px', borderRadius: '16px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                     [[{link}]]
                     <button onClick={() => handleRemoveLink(link)} style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: '14px', lineHeight: 1 }}>×</button>
                   </span>
