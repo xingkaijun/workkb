@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AppSettings } from '../../main/types';
 import { WorkPage } from './components/WorkPage';
 import { SettingsPage } from './components/SettingsPage';
+import { NotesPage } from './components/NotesPage';
 
 function WindowControls(): JSX.Element {
   const [isMaximized, setIsMaximized] = useState(false);
@@ -64,12 +65,13 @@ const defaultSettings: AppSettings = {
       temperature: 0.2,
       endpointMode: 'auto'
     },
-    maxCharsForAi: 24000
+    maxCharsForAi: 24000,
+    streaming: false
   }
 };
 
 export function App(): JSX.Element {
-  const [page, setPage] = useState<'work' | 'settings'>('work');
+  const [page, setPage] = useState<'work' | 'settings' | 'notes'>('work');
   const [settings, setSettings] = useState<AppSettings>(defaultSettings);
 
   useEffect(() => {
@@ -109,33 +111,27 @@ export function App(): JSX.Element {
               Work<span>KB</span>Dropper
             </span>
           </div>
-          <div className="topbar-right">
+          <div className="topbar-right" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <button
               className="icon-btn"
-              title={page === 'settings' ? '返回' : '设置'}
-              onClick={() => setPage(page === 'settings' ? 'work' : 'settings')}
+              title={page === 'notes' ? '返回工作台' : '笔记列表'}
+              onClick={() => setPage(page === 'notes' ? 'work' : 'notes')}
+              style={{ padding: '4px', background: 'transparent', border: 'none', color: page === 'notes' ? 'var(--primary)' : 'var(--text-inv)', opacity: 0.9, cursor: 'pointer' }}
             >
-              {page === 'settings' ? (
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                  <path
-                    d="M13 7H1M7 1L1 7l6 6"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              ) : (
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                  <circle cx="7" cy="7" r="2" stroke="currentColor" strokeWidth="1.4" />
-                  <path
-                    d="M7 1v1.5M7 11.5V13M13 7h-1.5M2.5 7H1M11.2 2.8l-1.06 1.06M3.86 10.14L2.8 11.2M11.2 11.2l-1.06-1.06M3.86 3.86L2.8 2.8"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              )}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 6h16M4 12h16M4 18h16"></path>
+              </svg>
+            </button>
+            <button
+              className="icon-btn"
+              title={page === 'settings' ? '返回工作台' : '设置'}
+              onClick={() => setPage(page === 'settings' ? 'work' : 'settings')}
+              style={{ padding: '4px', background: 'transparent', border: 'none', color: page === 'settings' ? 'var(--primary)' : 'var(--text-inv)', opacity: 0.9, cursor: 'pointer' }}
+            >
+              <svg width="16" height="16" viewBox="0 0 14 14" fill="none">
+                <circle cx="7" cy="7" r="2" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M7 1v1.5M7 11.5V13M13 7h-1.5M2.5 7H1M11.2 2.8l-1.06 1.06M3.86 10.14L2.8 11.2M11.2 11.2l-1.06-1.06M3.86 3.86L2.8 2.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              </svg>
             </button>
             <WindowControls />
           </div>
@@ -144,18 +140,25 @@ export function App(): JSX.Element {
 
       {/* 路由内容区 */}
       <div className="page-wrapper">
-        <WorkPage
-          settings={settings}
-          onOpenSettings={() => setPage('settings')}
-          onUpdateSettings={updateSettings}
-          isActive={page === 'work'}
-        />
-        <SettingsPage
-          settings={settings}
-          onBack={() => setPage('work')}
-          onUpdateSettings={updateSettings}
-          isActive={page === 'settings'}
-        />
+        <div style={{ display: page === 'work' ? 'block' : 'none', height: '100%' }}>
+          <WorkPage
+            settings={settings}
+            onOpenSettings={() => setPage('settings')}
+            onUpdateSettings={updateSettings}
+            isActive={page === 'work'}
+          />
+        </div>
+        <div style={{ display: page === 'notes' ? 'block' : 'none', height: '100%' }}>
+          <NotesPage settings={settings} />
+        </div>
+        {page === 'settings' && (
+          <SettingsPage
+            settings={settings}
+            onBack={() => setPage('work')}
+            onUpdateSettings={updateSettings}
+            isActive={page === 'settings'}
+          />
+        )}
       </div>
       <footer className="footer">Developed by Kj Xing</footer>
     </div>

@@ -4,8 +4,8 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { DEFAULT_SETTINGS } from './defaults';
 import { dropFiles, toDropItems } from './dropper';
 import { loadSettings, saveSettings } from './settings';
-import { processAiToMd, processTextOnlyToMd, processBatchToMd } from './ai/pipeline';
-import { buildNotesIndex, findBestMatch } from './ai/notesIndex';
+import { processAiToMd, processTextOnlyToMd, processBatchToMd, generateMetadataOnly, confirmAndWrite } from './ai/pipeline';
+import { buildNotesIndex, findBestMatch, deleteNote, moveNote } from './ai/notesIndex';
 import { getRulesDir, getRulePath } from './rulesDir';
 import type { ApiResponse, AiProgressEvent, AppSettings, DropItem, DropResult } from './types';
 
@@ -256,6 +256,123 @@ ipcMain.handle(
   }
 );
 
+// ── AI Processing (Generate Metadata Only) ──
+ipcMain.handle(
+  'ai:generate-metadata',
+  async (
+    _event,
+    payload: { items?: DropItem[]; text?: string; settings: AppSettings; userDescription?: string }
+  ) => {
+    const safeSettings: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      ...payload.settings,
+      aiToMd: {
+        ...DEFAULT_SETTINGS.aiToMd,
+        ...(payload.settings?.aiToMd ?? {}),
+        openai: {
+          ...DEFAULT_SETTINGS.aiToMd.openai,
+          ...(payload.settings?.aiToMd?.openai ?? {})
+        }
+      }
+    };
+
+    const send = (ev: AiProgressEvent): void => {
+      try {
+        const win = BrowserWindow.getAllWindows()[0];
+        win?.webContents.send('ai:progress', ev);
+      } catch {
+        // ignore
+      }
+    };
+
+    try {
+      const progressId = payload.items && payload.items.length > 0 ? payload.items[0].id : 'text';
+      send({ itemId: progressId, stage: 'pending' });
+      const res = await generateMetadataOnly({
+        items: payload.items,
+        text: payload.text,
+        settings: safeSettings,
+        onProgress: send,
+        userDescription: payload.userDescription
+      });
+      if (!res.ok) {
+        send({ itemId: progressId, stage: 'error', error: res.error });
+        return { ok: false, error: res.error };
+      }
+      return { ok: true, data: { metadata: res.metadata, related: res.related, attachmentPaths: res.attachmentPaths } };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Metadata generation failed';
+      const progressId = payload.items && payload.items.length > 0 ? payload.items[0].id : 'text';
+      send({ itemId: progressId, stage: 'error', error: msg });
+      return { ok: false, error: msg };
+    }
+  }
+);
+
+// ── AI Processing (Confirm and Write) ──
+ipcMain.handle(
+  'ai:confirm-write',
+  async (
+    _event,
+    payload: {
+      metadata: any;
+      settings: AppSettings;
+      items?: DropItem[];
+      attachmentPaths?: string[];
+      related: any[];
+      userDescription?: string;
+      appendTarget?: string;
+    }
+  ): Promise<ApiResponse<{ notePath: string }>> => {
+    const safeSettings: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      ...payload.settings,
+      aiToMd: {
+        ...DEFAULT_SETTINGS.aiToMd,
+        ...(payload.settings?.aiToMd ?? {}),
+        openai: {
+          ...DEFAULT_SETTINGS.aiToMd.openai,
+          ...(payload.settings?.aiToMd?.openai ?? {})
+        }
+      }
+    };
+    
+    // Create a generic progress ID
+    const progressId = payload.items && payload.items.length > 0 ? payload.items[0].id : 'text';
+    const send = (ev: AiProgressEvent): void => {
+      try {
+        const win = BrowserWindow.getAllWindows()[0];
+        win?.webContents.send('ai:progress', ev);
+      } catch {
+        // ignore
+      }
+    };
+
+    try {
+      send({ itemId: progressId, stage: 'writing_note', message: '正在生成 Markdown 笔记并写入文件…' });
+      const res = await confirmAndWrite({
+        metadata: payload.metadata,
+        settings: safeSettings,
+        items: payload.items,
+        attachmentPaths: payload.attachmentPaths,
+        related: payload.related,
+        userDescription: payload.userDescription,
+        appendTarget: payload.appendTarget
+      });
+      if (!res.ok) {
+        send({ itemId: progressId, stage: 'error', error: res.error });
+        return { ok: false, error: res.error };
+      }
+      send({ itemId: progressId, stage: 'done', message: '完成', notePath: res.notePath });
+      return { ok: true, data: { notePath: res.notePath } };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Confirmation write failed';
+      send({ itemId: progressId, stage: 'error', error: msg });
+      return { ok: false, error: msg };
+    }
+  }
+);
+
 // ── AI Processing (batch files) ──
 ipcMain.handle(
   'ai:process-batch',
@@ -373,6 +490,44 @@ ipcMain.handle(
       return { ok: true, data: matches };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : 'Search failed' };
+    }
+  }
+);
+
+ipcMain.handle('notes:list', async (_event, notesRoot: string): Promise<ApiResponse<any[]>> => {
+  try {
+    if (!notesRoot) return { ok: true, data: [] };
+    const index = await buildNotesIndex(notesRoot);
+    // Sort by created descending if available, else by title
+    index.sort((a, b) => {
+      if (a.created && b.created) {
+        return new Date(b.created).getTime() - new Date(a.created).getTime();
+      }
+      return a.title.localeCompare(b.title);
+    });
+    return { ok: true, data: index };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'List notes failed' };
+  }
+});
+
+ipcMain.handle('notes:delete', async (_event, targetPath: string): Promise<ApiResponse<boolean>> => {
+  try {
+    await deleteNote(targetPath);
+    return { ok: true, data: true };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Delete note failed' };
+  }
+});
+
+ipcMain.handle(
+  'notes:move',
+  async (_event, payload: { path: string; newDir: string }): Promise<ApiResponse<string>> => {
+    try {
+      const newPath = await moveNote(payload.path, payload.newDir);
+      return { ok: true, data: newPath };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Move note failed' };
     }
   }
 );
@@ -596,7 +751,7 @@ ipcMain.handle(
         }
       };
       const res = await previewAiBody({
-        item: payload.items && payload.items.length > 0 ? payload.items[0] : undefined,
+        items: payload.items && payload.items.length > 0 ? payload.items : undefined,
         text: payload.text,
         settings: safeSettings,
         userDescription: payload.userDescription

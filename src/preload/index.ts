@@ -30,6 +30,24 @@ const api = {
     ipcRenderer.invoke('settings:save', settings),
 
   // AI processing
+  generateMetadata: (
+    items: DropItem[] | undefined,
+    text: string | undefined,
+    settings: AppSettings,
+    userDescription?: string
+  ): Promise<ApiResponse<any>> =>
+    ipcRenderer.invoke('ai:generate-metadata', { items, text, settings, userDescription }),
+
+  confirmWrite: (
+    metadata: any,
+    settings: AppSettings,
+    related: any[],
+    items?: DropItem[],
+    attachmentPaths?: string[],
+    userDescription?: string,
+    appendTarget?: string
+  ): Promise<ApiResponse<{ notePath: string }>> =>
+    ipcRenderer.invoke('ai:confirm-write', { metadata, settings, related, items, attachmentPaths, userDescription, appendTarget }),
   processAi: (
     item: DropItem,
     settings: AppSettings,
@@ -58,6 +76,14 @@ const api = {
   // Notes search
   searchNotes: (query: string, notesRoot: string): Promise<ApiResponse<{ title: string; path: string }[]>> =>
     ipcRenderer.invoke('notes:search', { query, notesRoot }),
+
+  // Notes management
+  listNotes: (notesRoot: string): Promise<ApiResponse<any[]>> =>
+    ipcRenderer.invoke('notes:list', notesRoot),
+  deleteNote: (path: string): Promise<ApiResponse<boolean>> =>
+    ipcRenderer.invoke('notes:delete', path),
+  moveNote: (path: string, newDir: string): Promise<ApiResponse<string>> =>
+    ipcRenderer.invoke('notes:move', { path, newDir }),
 
   // 行为规则文件管理
   initSampleRules: (notesRoot: string): Promise<ApiResponse<boolean>> =>

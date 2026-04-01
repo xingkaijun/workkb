@@ -1,8 +1,13 @@
 import type { OpenAiEndpointMode, OpenAiSettings } from '../types';
 
+/** OpenAI 多模态 content part */
+export type OpenAiContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string; detail?: 'low' | 'high' | 'auto' } };
+
 export type OpenAiChatMessage = {
   role: 'system' | 'user' | 'assistant';
-  content: string;
+  content: string | OpenAiContentPart[];
 };
 
 type CallOk<T> = { ok: true; data: T };
@@ -285,4 +290,99 @@ export async function callOpenAiText(
   }
 
   return { ok: false, error: lastErr || 'OpenAI request failed' };
+}
+
+/** 流式调用 OpenAI，逐块推送 partial text，完成后解析 JSON */
+export async function callOpenAiJsonStreaming<T>(
+  settings: OpenAiSettings,
+  params: {
+    messages: OpenAiChatMessage[];
+    temperature?: number;
+    onChunk: (partialText: string) => void;
+    signal?: AbortSignal;
+  }
+): Promise<CallOk<T> | CallErr> {
+  const baseUrl = normalizeBaseUrl(settings.baseUrl);
+  if (!baseUrl) return { ok: false, error: 'OpenAI baseUrl is empty' };
+  if (!settings.apiKey) return { ok: false, error: 'OpenAI apiKey is empty' };
+
+  const temp = params.temperature ?? settings.temperature;
+  const url = `${baseUrl}/chat/completions`;
+  const body = {
+    model: settings.model,
+    temperature: temp,
+    messages: params.messages,
+    response_format: { type: 'json_object' },
+    stream: true
+  };
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${settings.apiKey}`
+      },
+      body: JSON.stringify(body),
+      signal: params.signal
+    });
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      return { ok: false, error: `OpenAI streaming HTTP ${res.status}: ${text.slice(0, 400)}` };
+    }
+
+    if (!res.body) {
+      return { ok: false, error: 'Response body is null (streaming not supported)' };
+    }
+
+    // 逐行读取 SSE
+    let accumulated = '';
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || !trimmed.startsWith('data: ')) continue;
+        const data = trimmed.slice(6);
+        if (data === '[DONE]') continue;
+
+        try {
+          const parsed = JSON.parse(data);
+          const delta = parsed?.choices?.[0]?.delta?.content;
+          if (typeof delta === 'string') {
+            accumulated += delta;
+            params.onChunk(accumulated);
+          }
+        } catch {
+          // 忽略解析失败的行
+        }
+      }
+    }
+
+    if (!accumulated.trim()) {
+      return { ok: false, error: 'Streaming response produced no content' };
+    }
+
+    try {
+      const parsed = JSON.parse(accumulated) as T;
+      return { ok: true, data: parsed };
+    } catch (error) {
+      return {
+        ok: false,
+        error: `Failed to parse streaming JSON: ${error instanceof Error ? error.message : 'unknown'}`
+      };
+    }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Streaming request failed' };
+  }
 }

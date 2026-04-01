@@ -1750,3 +1750,13 @@ body::before {
   height: auto;
   border-radius: var(--radius-sm);
 }
+
+/* Edit Confirm Panel Specific */
+.edit-confirm-panel {
+  max-width: 800px;
+  width: 90%;
+  padding: 0;
+}
+.edit-confirm-panel .settings-row {
+  margin-bottom: 0;
+}

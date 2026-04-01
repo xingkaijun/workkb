@@ -417,6 +417,24 @@ export function SettingsPage({ settings, onBack, onUpdateSettings, isActive }: P
                 />
               </div>
             </div>
+
+            <div className="settings-row">
+              <div className="settings-label">
+                <div>流式输出</div>
+                <div className="settings-sublabel">开启后 AI 回复逐字显示，可实时观察生成过程</div>
+              </div>
+              <div className="settings-control">
+                <label className="toggle-switch">
+                  <input
+                    type="checkbox"
+                    checked={ai.streaming}
+                    onChange={(e) => updateAi({ streaming: e.target.checked })}
+                  />
+                  <div className="toggle-track"></div>
+                  <div className="toggle-thumb"></div>
+                </label>
+              </div>
+            </div>
           </div>
         </div>
 

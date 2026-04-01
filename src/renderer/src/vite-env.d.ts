@@ -16,6 +16,21 @@ interface WorkkbApi {
   saveSettings(settings: AppSettings): Promise<ApiResponse<AppSettings>>;
   runDrop(items: DropItem[], settings: AppSettings): Promise<ApiResponse<DropResult[]>>;
   getPathForFile(file: File): string;
+  generateMetadata(
+    items: DropItem[] | undefined,
+    text: string | undefined,
+    settings: AppSettings,
+    userDescription?: string
+  ): Promise<ApiResponse<any>>;
+  confirmWrite(
+    metadata: any,
+    settings: AppSettings,
+    related: any[],
+    items?: DropItem[],
+    attachmentPaths?: string[],
+    userDescription?: string,
+    appendTarget?: string
+  ): Promise<ApiResponse<{ notePath: string }>>;
   processAi(
     item: DropItem,
     settings: AppSettings,
@@ -34,6 +49,9 @@ interface WorkkbApi {
     appendTarget?: string
   ): Promise<ApiResponse<{ notePath: string }>>;
   searchNotes(query: string, notesRoot: string): Promise<ApiResponse<{ title: string; path: string }[]>>;
+  listNotes(notesRoot: string): Promise<ApiResponse<any[]>>;
+  deleteNote(path: string): Promise<ApiResponse<boolean>>;
+  moveNote(path: string, newDir: string): Promise<ApiResponse<string>>;
   initSampleRules(notesRoot: string): Promise<ApiResponse<boolean>>;
   listRuleFiles(notesRoot: string): Promise<ApiResponse<string[]>>;
   readRule(notesRoot: string, fileName: string): Promise<ApiResponse<string>>;

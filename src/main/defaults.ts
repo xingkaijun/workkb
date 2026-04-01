@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
       temperature: 0.2,
       endpointMode: 'auto'
     },
-    maxCharsForAi: 24000
+    maxCharsForAi: 24000,
+    streaming: false
   }
 };

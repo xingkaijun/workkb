@@ -188,10 +188,31 @@ export async function extractTextFromFile(filePath: string): Promise<TextExtract
       return { kind: 'ok', text };
     }
 
-    // ── 图片等二进制文件不应读取文本 ──
-    if (['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.svg', '.tiff'].includes(ext)) {
-      console.log('[extractText] 图片文件, 跳过文本提取');
-      return { kind: 'ok', text: '这是一个图片文件，无法提取纯文本内容。' };
+    // ── 图片：OCR 提取文字，失败则标记需要多模态视觉 ──
+    if (['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp', '.tiff'].includes(ext)) {
+      console.log('[extractText] 图片文件, 尝试 OCR 识别...');
+      try {
+        const worker = await Tesseract.createWorker('eng+chi_sim');
+        const { data } = await worker.recognize(filePath);
+        await worker.terminate();
+        const ocrText = normalizeText(data.text || '');
+        console.log(`[extractText] 图片 OCR 完成, 长度: ${ocrText.length}`);
+        if (ocrText.length > 20) {
+          return { kind: 'ok', text: ocrText };
+        }
+      } catch (ocrErr) {
+        console.error('[extractText] 图片 OCR 失败:', ocrErr);
+      }
+      // OCR 结果为空或失败，标记为需要多模态视觉处理
+      console.log('[extractText] OCR 结果不足，标记 requiresVision');
+      return { kind: 'ok', text: '（图片文件，OCR 未识别到有效文本）', requiresVision: true };
+    }
+
+    // ── SVG 作为文本直接读取 ──
+    if (ext === '.svg') {
+      console.log('[extractText] SVG 文件，直接读取文本内容...');
+      const raw = await fs.readFile(filePath, 'utf8');
+      return { kind: 'ok', text: normalizeText(raw) };
     }
 
     // ── fallback: best-effort as utf8 (works for .txt/.md) ──

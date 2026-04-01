@@ -85,7 +85,8 @@ function sanitizeSettings(input: Partial<AppSettings> | undefined): AppSettings 
       maxCharsForAi:
         typeof rawAi?.maxCharsForAi === 'number' && Number.isFinite(rawAi.maxCharsForAi)
           ? rawAi.maxCharsForAi
-          : DEFAULT_SETTINGS.aiToMd.maxCharsForAi
+          : DEFAULT_SETTINGS.aiToMd.maxCharsForAi,
+      streaming: typeof rawAi?.streaming === 'boolean' ? rawAi.streaming : DEFAULT_SETTINGS.aiToMd.streaming
     }
   };
 }

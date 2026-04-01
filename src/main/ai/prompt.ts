@@ -1,5 +1,5 @@
 import type { AiNoteMetadata, DropItem } from '../types';
-import type { OpenAiChatMessage } from './openaiClient';
+import type { OpenAiChatMessage, OpenAiContentPart } from './openaiClient';
 
 export function buildMetadataPrompt(params: {
   item: DropItem;
@@ -8,6 +8,8 @@ export function buildMetadataPrompt(params: {
   notesCategory: string;
   userDescription?: string;
   ruleContent?: string;
+  /** 图片 base64 data URI，当 requiresVision 为 true 时传入 */
+  imageBase64?: string;
 }): OpenAiChatMessage[] {
   const text = params.extractedText.slice(0, Math.max(0, params.maxChars));
 
@@ -18,15 +20,27 @@ export function buildMetadataPrompt(params: {
     systemContent += `\n\n--- AI Behavior Rules (OVERRIDE DEFAULTS) ---\nThe following rules take precedence over any conflicting default instructions above.\n\n${params.ruleContent}`;
   }
 
-  let user = `File:\n- name: ${params.item.name}${params.item.ext}\n- path: ${params.item.sourcePath}\n\nTarget category (subfolder): ${params.notesCategory}\n\nExtracted text (may be truncated):\n${text}`;
+  let userText = `File:\n- name: ${params.item.name}${params.item.ext}\n- path: ${params.item.sourcePath}\n\nTarget category (subfolder): ${params.notesCategory}\n\nExtracted text (may be truncated):\n${text}`;
 
   if (params.userDescription?.trim()) {
-    user += `\n\n--- User Instructions (HIGHEST PRIORITY - OVERRIDE ALL RULES) ---\nThe following user instructions MUST be followed and take precedence over any conflicting rules or default behaviors:\n\n${params.userDescription.trim()}`;
+    userText += `\n\n--- User Instructions (HIGHEST PRIORITY - OVERRIDE ALL RULES) ---\nThe following user instructions MUST be followed and take precedence over any conflicting rules or default behaviors:\n\n${params.userDescription.trim()}`;
+  }
+
+  // 多模态：当有图片 base64 时使用 content parts 数组
+  if (params.imageBase64) {
+    const userContent: OpenAiContentPart[] = [
+      { type: 'text', text: userText },
+      { type: 'image_url', image_url: { url: params.imageBase64, detail: 'high' } }
+    ];
+    return [
+      { role: 'system', content: systemContent },
+      { role: 'user', content: userContent }
+    ];
   }
 
   return [
     { role: 'system', content: systemContent },
-    { role: 'user', content: user }
+    { role: 'user', content: userText }
   ];
 }
 

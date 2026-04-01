@@ -1,6 +1,6 @@
 export type DropStatus = 'pending' | 'ok' | 'error';
 
-export type AiStage = 'pending' | 'extracting' | 'ai_processing' | 'indexing_notes' | 'writing_note' | 'done' | 'error';
+export type AiStage = 'pending' | 'extracting' | 'ai_processing' | 'ai_streaming' | 'indexing_notes' | 'writing_note' | 'done' | 'error';
 
 export interface DropItem {
   id: string;
@@ -42,6 +42,7 @@ export interface AiToMdSettings {
   ruleFile: string; // 当前选中的行为规则文件名，如 "保函.md"
   openai: OpenAiSettings;
   maxCharsForAi: number;
+  streaming: boolean;
 }
 
 export interface AppSettings {
@@ -66,6 +67,8 @@ export interface AiProgressEvent {
   message?: string;
   notePath?: string;
   error?: string;
+  /** 流式输出的部分文本 */
+  partialText?: string;
 }
 
 export interface ApiResponse<T> {

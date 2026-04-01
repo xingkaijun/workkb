@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { marked } from 'marked';
 import type { AiProgressEvent, AppSettings, DropItem, DropResult } from '../../../main/types';
+import { EditConfirmPanel } from './EditConfirmPanel';
 
 interface Props {
   settings: AppSettings;
@@ -35,7 +36,7 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
   const [items, setItems] = useState<DropItem[]>([]);
   const [results, setResults] = useState<DropResult[]>([]);
   const [aiStatus, setAiStatus] = useState<
-    Record<string, { stage: string; message?: string; notePath?: string; error?: string }>
+    Record<string, { stage: string; message?: string; notePath?: string; error?: string; partialText?: string }>
   >({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -59,6 +60,14 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
   const [aiPreviewBody, setAiPreviewBody] = useState<string>('');
   const [aiPreviewing, setAiPreviewing] = useState(false);
 
+  // 编辑确认数据
+  const [confirmData, setConfirmData] = useState<{
+    metadata: any;
+    related: any[];
+    attachmentPaths?: string[];
+    appendTarget?: string;
+  } | null>(null);
+
   const totalSize = useMemo(() => items.reduce((acc, item) => acc + item.sizeBytes, 0), [items]);
 
   // Listen to AI progress
@@ -67,7 +76,7 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
     const off = window.workkb.onAiProgress((ev: AiProgressEvent) => {
       setAiStatus((prev) => ({
         ...prev,
-        [ev.itemId]: { stage: ev.stage, message: ev.message, notePath: ev.notePath, error: ev.error }
+        [ev.itemId]: { stage: ev.stage, message: ev.message, notePath: ev.notePath, error: ev.error, partialText: ev.partialText }
       }));
       if (ev.stage === 'done' && ev.notePath) {
         setPreviewNotePath(ev.notePath);
@@ -86,6 +95,52 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
       }
     })();
   }, [settings.aiToMd.notesRoot, settings.aiToMd.ruleFile]);
+
+  // 切换规则文件时，读取 frontmatter 并应用其中的目录配置
+  async function switchRuleFile(rf: string): Promise<void> {
+    // 先更新 ruleFile
+    const newAi = { ...settings.aiToMd, ruleFile: rf };
+    // 尝试读取规则文件的 frontmatter 以同步目录配置
+    if (settings.aiToMd.notesRoot && window.workkb) {
+      try {
+        const res = await window.workkb.readRule(settings.aiToMd.notesRoot, rf);
+        if (res.ok && res.data) {
+          const match = res.data.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+          if (match) {
+            const fm = match[1];
+            const newNotesRoot = (
+              fm.match(/notesRoot:\s*"(.*?)"/)?.[1] ||
+              fm.match(/notesRoot:\s*([^"\r\n]+)/)?.[1] ||
+              ''
+            ).trim();
+            const newDestDir = (
+              fm.match(/destinationDir:\s*"(.*?)"/)?.[1] ||
+              fm.match(/destinationDir:\s*([^"\r\n]+)/)?.[1] ||
+              ''
+            ).trim();
+            const newCategory = (
+              fm.match(/notesCategory:\s*"(.*?)"/)?.[1] ||
+              fm.match(/notesCategory:\s*([^"\r\n]+)/)?.[1] ||
+              ''
+            ).trim();
+            if (newNotesRoot) newAi.notesRoot = newNotesRoot;
+            if (newCategory) newAi.notesCategory = newCategory;
+            const newSettings: AppSettings = {
+              ...settings,
+              ...(newDestDir ? { destinationDir: newDestDir } : {}),
+              aiToMd: newAi
+            };
+            await onUpdateSettings(newSettings);
+            return;
+          }
+        }
+      } catch {
+        // 读取失败则只更新 ruleFile
+      }
+    }
+    await onUpdateSettings({ ...settings, aiToMd: newAi });
+  }
+
 
   // 当产生需要预览的笔记路径时读取其内容
   useEffect(() => {
@@ -180,62 +235,79 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
         if (dropRes.ok && dropRes.data) setResults(dropRes.data);
       }
 
-      // AI processing - 文件和文本可以同时处理
-      if (items.length > 0) {
-        // 有文件时，使用批量处理模式，description 作为高优先级指令传入
-        const batchId = 'batch-' + Date.now();
-        setAiStatus((prev) => ({
-          ...prev,
-          [batchId]: { stage: 'pending', message: `合并处理中 (${items.length} 个文件)` }
-        }));
-        try {
-          const r = await window.workkb.processBatch(
-            items,
-            updatedSettings,
-            description.trim() || undefined,
-            mode === 'append' ? selectedNote?.path : undefined
-          );
-          if (!r.ok) {
-            setAiStatus((prev) => ({
-              ...prev,
-              [batchId]: { stage: 'done', message: '已生成（AI 未响应，使用回退模板）' }
-            }));
-          } else if (r.data?.notePath) {
-            setPreviewNotePath(r.data.notePath);
-            setAiStatus((prev) => ({ ...prev, [batchId]: { stage: 'done', notePath: r.data?.notePath } }));
-          }
-        } catch (err) {
-          setAiStatus((prev) => ({ ...prev, [batchId]: { stage: 'error', message: '处理发生异常' } }));
-        }
-      } else if (description.trim()) {
-        // 没有文件，只有文本时，使用纯文本处理模式
-        const fakeId = 'text-only-' + Date.now();
-        setAiStatus((prev) => ({ ...prev, [fakeId]: { stage: 'pending' } }));
-        void window.workkb
-          .processTextOnly(description, updatedSettings, mode === 'append' ? selectedNote?.path : undefined)
-          .then((r) => {
-            if (r.ok) {
-              setAiStatus((prev) => ({ ...prev, [fakeId]: { stage: 'done', notePath: r.data?.notePath } }));
-              if (r.data?.notePath) setPreviewNotePath(r.data.notePath);
-            } else {
-              setAiStatus((prev) => ({
-                ...prev,
-                [fakeId]: { stage: 'done', message: '已生成（AI 未响应，使用回退模板）' }
-              }));
-            }
-          });
+      // 提取 metadata 并等待确认
+      const res = await window.workkb.generateMetadata(
+        items.length > 0 ? items : undefined,
+        items.length === 0 ? description.trim() : undefined,
+        updatedSettings,
+        description.trim() || undefined
+      );
+
+      if (!res.ok) {
+        setError(res.error || 'AI 解析未返回有效数据');
+        setBusy(false);
+        return;
       }
+
+      setConfirmData({
+        metadata: res.data.metadata,
+        related: res.data.related,
+        attachmentPaths: res.data.attachmentPaths,
+        appendTarget: mode === 'append' ? selectedNote?.path : undefined
+      });
+
+      // 保存本次生成的数据现场
+      setLastItems([...items]);
+      setLastDescription(description);
+      // 清空当前列表
+      setItems([]);
+      setDescription('');
+      setSelectedNote(null);
+      setBusy(false);
     } catch (err) {
       console.error('onGenerate error:', err);
+      setError(`处理异常: ${String(err)}`);
+      setBusy(false);
     }
+  }
 
-    // 生成后保存输入并清空
-    setLastItems(items);
-    setLastDescription(description);
-    setItems([]);
-    setDescription('');
-    setSelectedNote(null);
-    setBusy(false);
+  async function handleConfirmWrite(editedMetadata: any): Promise<void> {
+    if (!confirmData) return;
+    setBusy(true);
+    setConfirmData(null);
+    try {
+      const res = await window.workkb.confirmWrite(
+        editedMetadata,
+        settings,
+        confirmData.related,
+        lastItems.length > 0 ? lastItems : undefined,
+        confirmData.attachmentPaths,
+        lastDescription.trim() || undefined,
+        confirmData.appendTarget
+      );
+      if (res.ok && res.data) {
+        setPreviewNotePath(res.data.notePath);
+      } else {
+        setError(res.error || '写入笔记失败');
+      }
+    } catch (err) {
+      setError(`写入异常: ${String(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleSkipConfirm(): void {
+    if (confirmData) {
+      void handleConfirmWrite(confirmData.metadata);
+    }
+  }
+
+  function handleCancelConfirm(): void {
+    setConfirmData(null);
+    // 恢复现场
+    setItems(lastItems);
+    setDescription(lastDescription);
   }
 
   async function onPreview(): Promise<void> {
@@ -253,7 +325,7 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
 
     try {
       const itemsArg = items.length > 0 ? items : undefined;
-      const textInput = items.length === 0 && description.trim() ? description : undefined;
+      const textInput = description.trim() || undefined;
       const res = await window.workkb.previewAi(itemsArg, textInput, updatedSettings, description || undefined);
       if (res.ok && res.data) {
         setAiPreviewBody(res.data);
@@ -428,6 +500,8 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
                       return '文本提取中...';
                     case 'ai_processing':
                       return 'AI 解析中...';
+                    case 'ai_streaming':
+                      return 'AI 流式输出中...';
                     case 'indexing_notes':
                       return '索引笔记...';
                     case 'writing_note':
@@ -441,13 +515,34 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
                   }
                 };
                 const displayText = s.message || stageLabel(s.stage);
+                const partialSnippet = s.partialText
+                  ? s.partialText.slice(-120)
+                  : '';
                 return (
                   <div key={id} className={`log-item ${stageClass}`}>
                     <span className="log-time">
                       {new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' })}
                     </span>
                     <div className="log-dot"></div>
-                    <span className="log-text">{displayText}</span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <span className="log-text">{displayText}</span>
+                      {partialSnippet && (
+                        <div
+                          style={{
+                            marginTop: '4px',
+                            fontSize: '10px',
+                            fontFamily: 'var(--font-mono)',
+                            color: 'var(--text-3)',
+                            whiteSpace: 'pre-wrap',
+                            wordBreak: 'break-all',
+                            maxHeight: '40px',
+                            overflow: 'hidden'
+                          }}
+                        >
+                          …{partialSnippet}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -479,7 +574,7 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
               return (
                 <div
                   key={rf}
-                  onClick={() => onUpdateSettings({ ...settings, aiToMd: { ...settings.aiToMd, ruleFile: rf } })}
+                  onClick={() => void switchRuleFile(rf)}
                   style={{
                     padding: '6px 8px',
                     fontSize: '11px',
@@ -772,6 +867,17 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
             />
           </div>
         </div>
+      )}
+
+      {/* 编辑确认面板 */}
+      {confirmData && (
+        <EditConfirmPanel
+          metadata={confirmData.metadata}
+          onConfirm={handleConfirmWrite}
+          onCancel={handleCancelConfirm}
+          onSkip={handleSkipConfirm}
+          targetFolder={settings.aiToMd.notesRoot}
+        />
       )}
     </div>
   );
