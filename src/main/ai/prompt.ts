@@ -21,7 +21,7 @@ export function buildMetadataPrompt(params: {
   let user = `File:\n- name: ${params.item.name}${params.item.ext}\n- path: ${params.item.sourcePath}\n\nTarget category (subfolder): ${params.notesCategory}\n\nExtracted text (may be truncated):\n${text}`;
 
   if (params.userDescription?.trim()) {
-    user += `\n\nUser instructions (MUST follow):\n${params.userDescription.trim()}`;
+    user += `\n\n--- User Instructions (HIGHEST PRIORITY - OVERRIDE ALL RULES) ---\nThe following user instructions MUST be followed and take precedence over any conflicting rules or default behaviors:\n\n${params.userDescription.trim()}`;
   }
 
   return [

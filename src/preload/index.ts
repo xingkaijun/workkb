@@ -26,7 +26,8 @@ const api = {
 
   // Settings
   loadSettings: (): Promise<ApiResponse<AppSettings>> => ipcRenderer.invoke('settings:load'),
-  saveSettings: (settings: AppSettings): Promise<ApiResponse<AppSettings>> => ipcRenderer.invoke('settings:save', settings),
+  saveSettings: (settings: AppSettings): Promise<ApiResponse<AppSettings>> =>
+    ipcRenderer.invoke('settings:save', settings),
 
   // AI processing
   processAi: (
@@ -71,13 +72,18 @@ const api = {
     ipcRenderer.invoke('rule:generate', { ruleName, settings }),
   readNoteContent: (notePath: string): Promise<ApiResponse<string>> =>
     ipcRenderer.invoke('note:read-content', notePath),
+
   exportXlsx: (
     sheets: { name: string; data: any[][] }[],
     defaultFileName?: string
   ): Promise<ApiResponse<string>> =>
     ipcRenderer.invoke('export:xlsx', { sheets, defaultFileName }),
-  previewAi: (items: DropItem[] | undefined, text: string | undefined, settings: AppSettings, userDescription?: string): Promise<ApiResponse<string>> =>
-    ipcRenderer.invoke('ai:preview', { items, text, settings, userDescription }),
+  previewAi: (
+    items: DropItem[] | undefined,
+    text: string | undefined,
+    settings: AppSettings,
+    userDescription?: string
+  ): Promise<ApiResponse<string>> => ipcRenderer.invoke('ai:preview', { items, text, settings, userDescription }),
 
   // AI progress events
   onAiProgress: (cb: (ev: AiProgressEvent) => void): (() => void) => {

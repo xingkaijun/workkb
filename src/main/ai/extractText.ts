@@ -26,7 +26,10 @@ const PDFParse = pdfParseMod?.PDFParse ?? pdfParseMod?.default?.PDFParse;
 const WordExtractor = WordExtractorMod?.default ?? WordExtractorMod;
 
 function normalizeText(input: string): string {
-  return input.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return input
+    .replace(/\r\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 async function ocrPdfBuffer(buf: Buffer): Promise<string> {
@@ -133,7 +136,7 @@ export async function extractTextFromFile(filePath: string): Promise<TextExtract
 
         return { kind: 'ok', text };
       } finally {
-        await parser.destroy().catch(() => { });
+        await parser.destroy().catch(() => {});
       }
     }
 

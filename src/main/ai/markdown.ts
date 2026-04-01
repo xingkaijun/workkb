@@ -134,7 +134,8 @@ export async function appendToExistingNote(params: {
       targetPath = params.targetNotePath;
     } else {
       // Find by title match
-      const match = params.notesIndex.find((e) => e.absPath === params.targetNotePath) ||
+      const match =
+        params.notesIndex.find((e) => e.absPath === params.targetNotePath) ||
         params.notesIndex.find((e) => e.title.toLowerCase() === params.metadata.title.toLowerCase());
       if (!match) return { ok: false, error: '未找到匹配的笔记', mode: 'append' };
       targetPath = match.absPath;

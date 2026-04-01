@@ -31,13 +31,32 @@ function createWindow(): void {
     }
   });
 
+  // Debug: Listen for loading errors
+  win.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+    const errorMsg = `Page failed to load: ${errorCode} ${errorDescription} at ${validatedURL}`;
+    console.error(errorMsg);
+    // Use dialog to show error in production
+    if (!isDev) {
+      dialog.showErrorBox('Renderer Loading Error', errorMsg);
+    }
+  });
+
   if (isDev && process.env.VITE_DEV_SERVER_URL) {
     void win.loadURL(process.env.VITE_DEV_SERVER_URL);
     win.webContents.openDevTools({ mode: 'detach' });
     return;
   }
 
-  void win.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'));
+  const indexPath = path.join(__dirname, '..', '..', 'dist', 'index.html');
+  console.log('Loading index from:', indexPath);
+
+  void win.loadFile(indexPath).catch((err) => {
+    console.error('Failed to load file:', err);
+  });
+
+  // Temporarily enable dev tools in production to debug white screen
+  // User can use Ctrl+Shift+I or we can just open it
+  // win.webContents.openDevTools({ mode: 'detach' });
 }
 
 async function initSampleRules(): Promise<void> {
@@ -91,6 +110,17 @@ async function initSampleRules(): Promise<void> {
     console.error('initSampleRules error:', err);
   }
 }
+
+// Global error handling for main process
+process.on('uncaughtException', (error) => {
+  console.error('Uncaught Exception:', error);
+  dialog.showErrorBox('Main Process Error', error.stack || error.message);
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled Rejection:', reason);
+  // Optional: dialog.showErrorBox('Unhandled Rejection', String(reason));
+});
 
 app.whenReady().then(() => {
   createWindow();
@@ -324,7 +354,10 @@ ipcMain.handle(
 // ── Notes Search ──
 ipcMain.handle(
   'notes:search',
-  async (_event, payload: { query: string; notesRoot: string }): Promise<ApiResponse<{ title: string; path: string }[]>> => {
+  async (
+    _event,
+    payload: { query: string; notesRoot: string }
+  ): Promise<ApiResponse<{ title: string; path: string }[]>> => {
     try {
       const { query, notesRoot } = payload;
       if (!notesRoot) return { ok: true, data: [] };
@@ -363,7 +396,9 @@ ipcMain.handle('rule:init-samples', async (_event, notesRoot: string): Promise<A
         if (file.toLowerCase().endsWith('.md')) {
           const src = path.join(sampleDir, file);
           const dest = path.join(rulesDir, file);
-          try { await fs.access(dest); } catch {
+          try {
+            await fs.access(dest);
+          } catch {
             // 读取内容并替换 frontmatter 中的路径
             let content = await fs.readFile(src, 'utf-8');
             const escapedRoot = notesRoot.replace(/\\/g, '\\\\');
@@ -373,7 +408,9 @@ ipcMain.handle('rule:init-samples', async (_event, notesRoot: string): Promise<A
           }
         }
       }
-    } catch { /* sample-rules 不存在则跳过 */ }
+    } catch {
+      /* sample-rules 不存在则跳过 */
+    }
     return { ok: true, data: true };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : '初始化失败' };
@@ -398,41 +435,49 @@ ipcMain.handle('rule:list-files', async (_event, notesRoot: string): Promise<Api
 });
 
 // 读取 _rules 目录下的指定 .md 文件内容
-ipcMain.handle('rule:read', async (_event, payload: { notesRoot: string; fileName: string }): Promise<ApiResponse<string>> => {
-  try {
-    if (!payload.notesRoot || !payload.fileName) return { ok: true, data: '' };
-    const filePath = getRulePath(payload.notesRoot, payload.fileName);
-    const content = await fs.readFile(filePath, 'utf8');
-    return { ok: true, data: content };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : '无法读取规则文件' };
+ipcMain.handle(
+  'rule:read',
+  async (_event, payload: { notesRoot: string; fileName: string }): Promise<ApiResponse<string>> => {
+    try {
+      if (!payload.notesRoot || !payload.fileName) return { ok: true, data: '' };
+      const filePath = getRulePath(payload.notesRoot, payload.fileName);
+      const content = await fs.readFile(filePath, 'utf8');
+      return { ok: true, data: content };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : '无法读取规则文件' };
+    }
   }
-});
+);
 
 // 保存内容到 _rules 目录下的指定 .md 文件
-ipcMain.handle('rule:save', async (_event, payload: { notesRoot: string; fileName: string; content: string }): Promise<ApiResponse<boolean>> => {
-  try {
-    if (!payload.notesRoot || !payload.fileName) return { ok: false, error: '路径或文件名为空' };
-    const rulesDir = getRulesDir(payload.notesRoot);
-    await fs.mkdir(rulesDir, { recursive: true });
-    const filePath = getRulePath(payload.notesRoot, payload.fileName);
-    await fs.writeFile(filePath, payload.content, 'utf8');
-    return { ok: true, data: true };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : '无法保存规则文件' };
+ipcMain.handle(
+  'rule:save',
+  async (_event, payload: { notesRoot: string; fileName: string; content: string }): Promise<ApiResponse<boolean>> => {
+    try {
+      if (!payload.notesRoot || !payload.fileName) return { ok: false, error: '路径或文件名为空' };
+      const rulesDir = getRulesDir(payload.notesRoot);
+      await fs.mkdir(rulesDir, { recursive: true });
+      const filePath = getRulePath(payload.notesRoot, payload.fileName);
+      await fs.writeFile(filePath, payload.content, 'utf8');
+      return { ok: true, data: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : '无法保存规则文件' };
+    }
   }
-});
+);
 
 import { callOpenAiText } from './ai/openaiClient';
 
-ipcMain.handle('rule:generate', async (_event, payload: { ruleName: string; settings: AppSettings }): Promise<ApiResponse<string>> => {
-  try {
-    const aiSettings = payload.settings.aiToMd;
-    if (!aiSettings.enabled || !aiSettings.openai.apiKey) {
-      return { ok: false, error: '未启用 AI 或者未配置 API Key' };
-    }
+ipcMain.handle(
+  'rule:generate',
+  async (_event, payload: { ruleName: string; settings: AppSettings }): Promise<ApiResponse<string>> => {
+    try {
+      const aiSettings = payload.settings.aiToMd;
+      if (!aiSettings.enabled || !aiSettings.openai.apiKey) {
+        return { ok: false, error: '未启用 AI 或者未配置 API Key' };
+      }
 
-    const systemPrompt = `你是一个专业的构建提示词系统规则的助手。你的任务是根据收到的"规则名称"，生成对应的 markdown 行文格式。
+      const systemPrompt = `你是一个专业的构建提示词系统规则的助手。你的任务是根据收到的"规则名称"，生成对应的 markdown 行文格式。
 要求：
 - 严格遵循以下的 markdown 结构框架来输出。
 - 首部必须包含指定的 YAML Frontmatter（我将在一会传入固定值），不要篡改它们。
@@ -466,19 +511,20 @@ notesCategory: "${aiSettings.notesCategory}"
 注意千万不要用 markdown code block（不要输出\`\`\`markdown这行）包裹你的回复，请直接以 --- 开始输出内容。
 `;
 
-    const res = await callOpenAiText(aiSettings.openai, {
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: `请为【${payload.ruleName}】生成一份系统规则配置文件。` }
-      ]
-    });
+      const res = await callOpenAiText(aiSettings.openai, {
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: `请为【${payload.ruleName}】生成一份系统规则配置文件。` }
+        ]
+      });
 
-    if (!res.ok) return { ok: false, error: res.error };
-    return { ok: true, data: res.data };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      if (!res.ok) return { ok: false, error: res.error };
+      return { ok: true, data: res.data };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Unknown error' };
+    }
   }
-});
+);
 
 ipcMain.handle('note:read-content', async (_event, notePath: string): Promise<ApiResponse<string>> => {
   try {
@@ -525,37 +571,43 @@ ipcMain.handle(
 
 import { previewAiBody } from './ai/pipeline';
 
-ipcMain.handle('ai:preview', async (_event, payload: {
-  items?: DropItem[];
-  text?: string;
-  settings: AppSettings;
-  userDescription?: string;
-}): Promise<ApiResponse<string>> => {
-  try {
-    const safeSettings: AppSettings = {
-      ...DEFAULT_SETTINGS,
-      ...payload.settings,
-      aiToMd: {
-        ...DEFAULT_SETTINGS.aiToMd,
-        ...(payload.settings?.aiToMd ?? {}),
-        openai: {
-          ...DEFAULT_SETTINGS.aiToMd.openai,
-          ...(payload.settings?.aiToMd?.openai ?? {})
+ipcMain.handle(
+  'ai:preview',
+  async (
+    _event,
+    payload: {
+      items?: DropItem[];
+      text?: string;
+      settings: AppSettings;
+      userDescription?: string;
+    }
+  ): Promise<ApiResponse<string>> => {
+    try {
+      const safeSettings: AppSettings = {
+        ...DEFAULT_SETTINGS,
+        ...payload.settings,
+        aiToMd: {
+          ...DEFAULT_SETTINGS.aiToMd,
+          ...(payload.settings?.aiToMd ?? {}),
+          openai: {
+            ...DEFAULT_SETTINGS.aiToMd.openai,
+            ...(payload.settings?.aiToMd?.openai ?? {})
+          }
         }
-      }
-    };
-    const res = await previewAiBody({
-      items: payload.items,
-      text: payload.text,
-      settings: safeSettings,
-      userDescription: payload.userDescription
-    });
-    if (!res.ok) return { ok: false, error: res.error };
-    return { ok: true, data: res.body };
-  } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'Preview failed' };
+      };
+      const res = await previewAiBody({
+        item: payload.items && payload.items.length > 0 ? payload.items[0] : undefined,
+        text: payload.text,
+        settings: safeSettings,
+        userDescription: payload.userDescription
+      });
+      if (!res.ok) return { ok: false, error: res.error };
+      return { ok: true, data: res.body };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Preview failed' };
+    }
   }
-});
+);
 
 // ── Window Controls ──
 

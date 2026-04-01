@@ -26,7 +26,9 @@ function normalizeMetadata(meta: Partial<AiNoteMetadata> | undefined, fallbackTi
     summary: typeof meta?.summary === 'string' ? meta.summary : '',
     tags: Array.isArray(meta?.tags) ? meta!.tags.filter((x) => typeof x === 'string') : [],
     fixed_fields: typeof meta?.fixed_fields === 'object' && meta?.fixed_fields ? (meta.fixed_fields as any) : {},
-    suggested_links: Array.isArray(meta?.suggested_links) ? meta!.suggested_links.filter((x) => typeof x === 'string') : []
+    suggested_links: Array.isArray(meta?.suggested_links)
+      ? meta!.suggested_links.filter((x) => typeof x === 'string')
+      : []
   };
 }
 
@@ -90,7 +92,11 @@ export async function processAiToMd(params: {
     // Non-fatal: continue without attachment archival
   }
 
-  onProgress({ itemId: item.id, stage: 'extracting', message: `正在提取文件内容 (${item.ext.replace('.', '').toUpperCase()})…` });
+  onProgress({
+    itemId: item.id,
+    stage: 'extracting',
+    message: `正在提取文件内容 (${item.ext.replace('.', '').toUpperCase()})…`
+  });
   const extracted = await extractTextFromFile(item.sourcePath);
   const text = extracted.text || '';
 
@@ -152,7 +158,12 @@ export async function processAiToMd(params: {
   });
 
   if (!created.ok || !created.notePath) {
-    onProgress({ itemId: item.id, stage: 'error', error: created.error || 'Failed to write note', message: '写入失败' });
+    onProgress({
+      itemId: item.id,
+      stage: 'error',
+      error: created.error || 'Failed to write note',
+      message: '写入失败'
+    });
     return { ok: false, error: created.error || 'Failed to write note' };
   }
 
@@ -229,6 +240,115 @@ export async function processTextOnlyToMd(params: {
   }
 
   onProgress({ itemId: 'text', stage: 'done', notePath: created.notePath, message: '处理完成' });
+  return { ok: true, notePath: created.notePath };
+}
+
+/** Process multiple files into a single markdown note */
+export async function processBatchToMd(params: {
+  items: DropItem[];
+  settings: AppSettings;
+  onProgress: (ev: AiProgressEvent) => void;
+  userDescription?: string;
+  appendTarget?: string;
+}): Promise<{ ok: true; notePath: string } | { ok: false; error: string }> {
+  const { items, settings, onProgress, userDescription, appendTarget } = params;
+  if (!settings.aiToMd.enabled) return { ok: false, error: 'AI→MD is disabled' };
+  if (!settings.aiToMd.notesRoot) return { ok: false, error: 'notesRoot is empty' };
+
+  const batchId = 'batch-' + Date.now();
+  const sourceFiles: { name: string; attachmentPath?: string }[] = [];
+  const extractedTexts: string[] = [];
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const progressText = `正在处理批量文件 (${i + 1}/${items.length}): ${item.name}…`;
+    onProgress({ itemId: batchId, stage: 'extracting', message: progressText });
+
+    // Archive attachment
+    let attachmentRelPath: string | undefined;
+    try {
+      attachmentRelPath = await archiveAttachment(item.sourcePath, settings.aiToMd.notesRoot);
+    } catch {
+      // ignore
+    }
+    sourceFiles.push({ name: `${item.name}${item.ext}`, attachmentPath: attachmentRelPath });
+
+    // Extract text
+    const extracted = await extractTextFromFile(item.sourcePath);
+    if (extracted.kind === 'ok') {
+      extractedTexts.push(`--- File: ${item.name}${item.ext} ---\n${extracted.text}`);
+    } else {
+      extractedTexts.push(`--- File: ${item.name}${item.ext} (Extraction Error) ---\n${extracted.error || 'unknown'}`);
+    }
+  }
+
+  const combinedText = extractedTexts.join('\n\n');
+
+  onProgress({ itemId: batchId, stage: 'ai_processing', message: '正在调用 AI 对批量文件生成摘要和元数据…' });
+
+  const ruleContent = await readRuleFile(settings.aiToMd.notesRoot, settings.aiToMd.ruleFile);
+
+  let metadata: AiNoteMetadata;
+  const prompt = buildMetadataPrompt({
+    item: items[0], // Use the first item as reference for basic info
+    extractedText: combinedText,
+    maxChars: settings.aiToMd.maxCharsForAi,
+    notesCategory: settings.aiToMd.notesCategory,
+    userDescription,
+    ruleContent
+  });
+
+  const aiRes = await callOpenAiJson<AiNoteMetadata>(settings.aiToMd.openai, { messages: prompt });
+  if (!aiRes.ok) {
+    metadata = fallbackMetadata('Batch Upload', `AI request failed: ${aiRes.error}`);
+  } else {
+    metadata = normalizeMetadata(aiRes.data, 'Batch Upload');
+  }
+
+  onProgress({ itemId: batchId, stage: 'indexing_notes', message: '正在索引已有笔记，匹配相关链接…' });
+  const index = await buildNotesIndex(settings.aiToMd.notesRoot);
+  const related = pickRelated(index, metadata.suggested_links);
+
+  onProgress({ itemId: batchId, stage: 'writing_note', message: '正在生成 Markdown 笔记并写入文件…' });
+
+  if (appendTarget) {
+    const appended = await appendToExistingNote({
+      notesRoot: settings.aiToMd.notesRoot,
+      notesIndex: index,
+      metadata,
+      sourceFiles,
+      extractedText: combinedText,
+      related,
+      userDescription,
+      targetNotePath: appendTarget
+    });
+    if (appended.ok && appended.notePath) {
+      onProgress({ itemId: batchId, stage: 'done', notePath: appended.notePath, message: '处理完成' });
+      return { ok: true, notePath: appended.notePath };
+    }
+  }
+
+  const created = await writeNewNote({
+    notesRoot: settings.aiToMd.notesRoot,
+    notesCategory: settings.aiToMd.notesCategory,
+    metadata,
+    sourceFiles,
+    extractedText: combinedText,
+    related,
+    userDescription
+  });
+
+  if (!created.ok || !created.notePath) {
+    onProgress({
+      itemId: batchId,
+      stage: 'error',
+      error: created.error || 'Failed to write note',
+      message: '写入失败'
+    });
+    return { ok: false, error: created.error || 'Failed to write note' };
+  }
+
+  onProgress({ itemId: batchId, stage: 'done', notePath: created.notePath, message: '处理完成' });
   return { ok: true, notePath: created.notePath };
 }
 

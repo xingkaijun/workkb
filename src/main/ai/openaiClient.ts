@@ -21,7 +21,11 @@ function normalizeBaseUrl(input: string): string {
   return trimmed.replace(/\/$/, '');
 }
 
-function buildAttempts(baseUrl: string, settings: OpenAiSettings, params: { messages: OpenAiChatMessage[]; temperature?: number }): EndpointAttempt[] {
+function buildAttempts(
+  baseUrl: string,
+  settings: OpenAiSettings,
+  params: { messages: OpenAiChatMessage[]; temperature?: number }
+): EndpointAttempt[] {
   const temp = params.temperature ?? settings.temperature;
 
   const responsesAttempt: EndpointAttempt = {
@@ -152,7 +156,13 @@ export async function callOpenAiJson<T>(
           lastErr = 'OpenAI responses response missing output_text';
           continue;
         }
-        return { ok: false, error: a.kind === 'responses' ? 'OpenAI responses response missing output_text' : 'OpenAI response missing choices[0].message.content' };
+        return {
+          ok: false,
+          error:
+            a.kind === 'responses'
+              ? 'OpenAI responses response missing output_text'
+              : 'OpenAI response missing choices[0].message.content'
+        };
       }
 
       try {
@@ -258,7 +268,13 @@ export async function callOpenAiText(
           lastErr = 'OpenAI responses response missing output_text';
           continue;
         }
-        return { ok: false, error: a.kind === 'responses' ? 'OpenAI responses response missing output_text' : 'OpenAI response missing choices[0].message.content' };
+        return {
+          ok: false,
+          error:
+            a.kind === 'responses'
+              ? 'OpenAI responses response missing output_text'
+              : 'OpenAI response missing choices[0].message.content'
+        };
       }
 
       return { ok: true, data: content };

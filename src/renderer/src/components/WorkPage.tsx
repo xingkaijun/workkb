@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { marked } from 'marked';
 import type { AiProgressEvent, AppSettings, DropItem, DropResult } from '../../../main/types';
 
 interface Props {
@@ -33,7 +34,9 @@ function fileIconLabel(ext: string): string {
 export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive }: Props): JSX.Element {
   const [items, setItems] = useState<DropItem[]>([]);
   const [results, setResults] = useState<DropResult[]>([]);
-  const [aiStatus, setAiStatus] = useState<Record<string, { stage: string; message?: string; notePath?: string; error?: string }>>({});
+  const [aiStatus, setAiStatus] = useState<
+    Record<string, { stage: string; message?: string; notePath?: string; error?: string }>
+  >({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [dragOver, setDragOver] = useState(false);
@@ -90,21 +93,24 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
       setPreviewContent('');
       return;
     }
-    window.workkb.readNoteContent(previewNotePath).then((r) => {
-      if (r.ok && r.data) {
-        // Strip out YAML frontmatter for preview if any
-        let content = r.data;
-        const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
-        if (match) {
-          content = match[2];
+    window.workkb
+      .readNoteContent(previewNotePath)
+      .then((r) => {
+        if (r.ok && r.data) {
+          // Strip out YAML frontmatter for preview if any
+          let content = r.data;
+          const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/);
+          if (match) {
+            content = match[2];
+          }
+          setPreviewContent(content.trim() || '(笔记内容为空)');
+        } else {
+          setPreviewContent(`无法读取笔记内容: ${r.error || '未知错误'}`);
         }
-        setPreviewContent(content.trim() || '(笔记内容为空)');
-      } else {
-        setPreviewContent(`无法读取笔记内容: ${r.error || '未知错误'}`);
-      }
-    }).catch(err => {
-      setPreviewContent(`读取报错: ${String(err)}`);
-    });
+      })
+      .catch((err) => {
+        setPreviewContent(`读取报错: ${String(err)}`);
+      });
   }, [previewNotePath]);
 
   async function addPaths(paths: string[]): Promise<void> {
@@ -174,14 +180,26 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
         if (dropRes.ok && dropRes.data) setResults(dropRes.data);
       }
 
-      // AI processing for files (batch mode)
+      // AI processing - 文件和文本可以同时处理
       if (items.length > 0) {
+        // 有文件时，使用批量处理模式，description 作为高优先级指令传入
         const batchId = 'batch-' + Date.now();
-        setAiStatus((prev) => ({ ...prev, [batchId]: { stage: 'pending', message: `合并处理中 (${items.length} 个文件)` } }));
+        setAiStatus((prev) => ({
+          ...prev,
+          [batchId]: { stage: 'pending', message: `合并处理中 (${items.length} 个文件)` }
+        }));
         try {
-          const r = await window.workkb.processBatch(items, updatedSettings, description, mode === 'append' ? selectedNote?.path : undefined);
+          const r = await window.workkb.processBatch(
+            items,
+            updatedSettings,
+            description.trim() || undefined,
+            mode === 'append' ? selectedNote?.path : undefined
+          );
           if (!r.ok) {
-            setAiStatus((prev) => ({ ...prev, [batchId]: { stage: 'done', message: '已生成（AI 未响应，使用回退模板）' } }));
+            setAiStatus((prev) => ({
+              ...prev,
+              [batchId]: { stage: 'done', message: '已生成（AI 未响应，使用回退模板）' }
+            }));
           } else if (r.data?.notePath) {
             setPreviewNotePath(r.data.notePath);
             setAiStatus((prev) => ({ ...prev, [batchId]: { stage: 'done', notePath: r.data?.notePath } }));
@@ -189,20 +207,23 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
         } catch (err) {
           setAiStatus((prev) => ({ ...prev, [batchId]: { stage: 'error', message: '处理发生异常' } }));
         }
-      }
-
-      // Text-only processing
-      if (items.length === 0 && description.trim()) {
+      } else if (description.trim()) {
+        // 没有文件，只有文本时，使用纯文本处理模式
         const fakeId = 'text-only-' + Date.now();
         setAiStatus((prev) => ({ ...prev, [fakeId]: { stage: 'pending' } }));
-        void window.workkb.processTextOnly(description, updatedSettings, mode === 'append' ? selectedNote?.path : undefined).then((r) => {
-          if (r.ok) {
-            setAiStatus((prev) => ({ ...prev, [fakeId]: { stage: 'done', notePath: r.data?.notePath } }));
-            if (r.data?.notePath) setPreviewNotePath(r.data.notePath);
-          } else {
-            setAiStatus((prev) => ({ ...prev, [fakeId]: { stage: 'done', message: '已生成（AI 未响应，使用回退模板）' } }));
-          }
-        });
+        void window.workkb
+          .processTextOnly(description, updatedSettings, mode === 'append' ? selectedNote?.path : undefined)
+          .then((r) => {
+            if (r.ok) {
+              setAiStatus((prev) => ({ ...prev, [fakeId]: { stage: 'done', notePath: r.data?.notePath } }));
+              if (r.data?.notePath) setPreviewNotePath(r.data.notePath);
+            } else {
+              setAiStatus((prev) => ({
+                ...prev,
+                [fakeId]: { stage: 'done', message: '已生成（AI 未响应，使用回退模板）' }
+              }));
+            }
+          });
       }
     } catch (err) {
       console.error('onGenerate error:', err);
@@ -259,7 +280,10 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
       // 使用 Electron webUtils.getPathForFile 获取真实路径
       if (window.workkb?.getPathForFile) {
         const p = window.workkb.getPathForFile(f);
-        if (p) { paths.push(p); continue; }
+        if (p) {
+          paths.push(p);
+          continue;
+        }
       }
       // fallback: 旧版 Electron file.path
       const legacy = (f as any).path;
@@ -283,34 +307,69 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
         <div
           className={`dropzone ${dragOver ? 'drag-over' : ''} ${items.length > 0 ? 'has-files' : ''}`}
           id="dropZone"
-          onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(true); }}
-          onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(true); }}
-          onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(false); }}
+          onClick={() => {
+            if (items.length === 0) void onSelectFiles();
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDragOver(true);
+          }}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDragOver(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDragOver(false);
+          }}
           onDrop={handleDrop}
         >
           {items.length === 0 ? (
             <>
-              <div className="dropzone-icon" onClick={() => void onSelectFiles()}>
+              <div className="dropzone-icon">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                  <path d="M12 3v12M8 11l4 4 4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                  <path d="M4 17v1a3 3 0 003 3h10a3 3 0 003-3v-1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  <path
+                    d="M12 3v12M8 11l4 4 4-4"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M4 17v1a3 3 0 003 3h10a3 3 0 003-3v-1"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
                 </svg>
               </div>
               <div className="dropzone-text">
                 <h3>{dragOver ? '松开以添加文件' : '拖放文件到此处'}</h3>
-                <p>支持 PDF、Word、图片等 · 或 <span>点击选择文件</span></p>
+                <p>
+                  支持 PDF、Word、图片等 · 或 <span>点击选择文件</span>
+                </p>
               </div>
             </>
           ) : (
             <div className="file-tiles" style={{ width: '100%' }}>
               {items.map((item) => {
                 const s = aiStatus[item.id];
-                const statusClass = s?.stage === 'done' ? 'ok' : s?.stage === 'error' ? 'error' : s?.stage ? 'pending' : '';
+                const statusClass =
+                  s?.stage === 'done' ? 'ok' : s?.stage === 'error' ? 'error' : s?.stage ? 'pending' : '';
                 return (
                   <div className={`file-tile ${statusClass}`} key={item.id} title={`${item.name}${item.ext}`}>
                     <div className="file-tile-icon">{fileIconLabel(item.ext)}</div>
                     <div className="file-tile-name">{item.name}</div>
-                    <button className="file-tile-remove" onClick={(e) => { e.stopPropagation(); setItems(items.filter(x => x.id !== item.id)); }}>
+                    <button
+                      className="file-tile-remove"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setItems(items.filter((x) => x.id !== item.id));
+                      }}
+                    >
                       <svg width="8" height="8" viewBox="0 0 10 10" fill="none">
                         <path d="M1 1l8 8M9 1L1 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                       </svg>
@@ -326,13 +385,17 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
         <div className="bottom-area">
           <div className="panel">
             <div className="panel-header">
-              <span className="panel-title">AI 指示 / 附加笔记</span>
-              {error && <span className="error-text" style={{ fontSize: '11px', color: 'var(--red)' }}>{error}</span>}
+              <span className="panel-title">AI 指令（高优先级）</span>
+              {error && (
+                <span className="error-text" style={{ fontSize: '11px', color: 'var(--red)' }}>
+                  {error}
+                </span>
+              )}
             </div>
             <div className="panel-body">
               <textarea
                 className="textarea"
-                placeholder="输入 AI 处理提示词、自定义指令，或直接粘贴长文本内容..."
+                placeholder="输入 AI 处理指令（优先级高于规则文件）或直接粘贴长文本内容..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
@@ -346,7 +409,9 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
             <div className="panel-body">
               {results.map((r) => (
                 <div key={r.id} className={`log-item ${r.status === 'ok' ? 'success' : 'error'}`}>
-                  <span className="log-time">{new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' })}</span>
+                  <span className="log-time">
+                    {new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' })}
+                  </span>
                   <div className="log-dot"></div>
                   <span className="log-text">
                     {r.sourcePath?.split(/[/\\]/).pop() ?? ''} — {r.status === 'ok' ? '已导入' : '导入失败'}
@@ -357,20 +422,30 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
                 const stageClass = s.stage === 'done' ? 'success' : s.stage === 'error' ? 'error' : 'pending';
                 const stageLabel = (stage: string): string => {
                   switch (stage) {
-                    case 'pending': return '等待处理';
-                    case 'extracting': return '文本提取中...';
-                    case 'ai_processing': return 'AI 解析中...';
-                    case 'indexing_notes': return '索引笔记...';
-                    case 'writing_note': return '写入笔记';
-                    case 'done': return '已完成';
-                    case 'error': return '处理出错';
-                    default: return stage;
+                    case 'pending':
+                      return '等待处理';
+                    case 'extracting':
+                      return '文本提取中...';
+                    case 'ai_processing':
+                      return 'AI 解析中...';
+                    case 'indexing_notes':
+                      return '索引笔记...';
+                    case 'writing_note':
+                      return '写入笔记';
+                    case 'done':
+                      return '已完成';
+                    case 'error':
+                      return '处理出错';
+                    default:
+                      return stage;
                   }
                 };
                 const displayText = s.message || stageLabel(s.stage);
                 return (
                   <div key={id} className={`log-item ${stageClass}`}>
-                    <span className="log-time">{new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' })}</span>
+                    <span className="log-time">
+                      {new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' })}
+                    </span>
                     <div className="log-dot"></div>
                     <span className="log-text">{displayText}</span>
                   </div>
@@ -379,19 +454,27 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
             </div>
           </div>
         </div>
-      </div> {/* 闭合 left-column */}
-
+      </div>{' '}
+      {/* 闭合 left-column */}
       {/* --- SIDEBAR --- */}
       <aside className="sidebar">
         {/* 当前规则 Badge */}
         <div className="sidebar-section">
-          <div className="section-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div
+            className="section-label"
+            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+          >
             <span>当前规则</span>
-            <span style={{ cursor: 'pointer', color: 'var(--primary)' }} onClick={() => onOpenSettings()}>设 置</span>
+            <span style={{ cursor: 'pointer', color: 'var(--primary)' }} onClick={() => onOpenSettings()}>
+              设 置
+            </span>
           </div>
 
-          <div className="tags" style={{ marginBottom: '10px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-            {ruleFiles.map(rf => {
+          <div
+            className="tags"
+            style={{ marginBottom: '10px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}
+          >
+            {ruleFiles.map((rf) => {
               const isActive = settings.aiToMd.ruleFile === rf;
               return (
                 <div
@@ -423,21 +506,46 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
 
           <div
             className="badge"
-            style={{ width: '100%', justifyContent: 'center', background: 'var(--teal-dim)', color: 'var(--teal)', border: '1px dashed var(--teal-light)', cursor: 'default' }}
+            style={{
+              width: '100%',
+              justifyContent: 'center',
+              background: 'var(--teal-dim)',
+              color: 'var(--teal)',
+              border: '1px dashed var(--teal-light)',
+              cursor: 'default'
+            }}
             title="当前选中的规则文件"
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ marginRight: '6px' }}>
-              <path d="M2.5 10.5h7M3.5 2h5A1.5 1.5 0 0110 3.5v7H2v-7A1.5 1.5 0 013.5 2z" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+              <path
+                d="M2.5 10.5h7M3.5 2h5A1.5 1.5 0 0110 3.5v7H2v-7A1.5 1.5 0 013.5 2z"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
-            <span className="badge-name" style={{ fontWeight: 600 }}>{settings.aiToMd.ruleFile || '未选择规则'}</span>
+            <span className="badge-name" style={{ fontWeight: 600 }}>
+              {settings.aiToMd.ruleFile || '未选择规则'}
+            </span>
           </div>
         </div>
 
         <div className="sidebar-section">
           <div className="section-label">输出模式</div>
           <div className="mode-toggle">
-            <button className={`mode-btn ${mode === 'new' ? 'active' : ''}`} onClick={() => { setMode('new'); setSelectedNote(null); }}>新建笔记</button>
-            <button className={`mode-btn ${mode === 'append' ? 'active' : ''}`} onClick={() => setMode('append')}>追加内容</button>
+            <button
+              className={`mode-btn ${mode === 'new' ? 'active' : ''}`}
+              onClick={() => {
+                setMode('new');
+                setSelectedNote(null);
+              }}
+            >
+              新建笔记
+            </button>
+            <button className={`mode-btn ${mode === 'append' ? 'active' : ''}`} onClick={() => setMode('append')}>
+              追加内容
+            </button>
           </div>
         </div>
 
@@ -456,24 +564,39 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
           ) : (
             <div className="selected-badge">
               <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-                <path d="M1 5.5h9M6.5 2l3.5 3.5L6.5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                <path
+                  d="M1 5.5h9M6.5 2l3.5 3.5L6.5 9"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </svg>
               <span className="badge-name">{selectedNote.title}</span>
-              <button className="badge-close" onClick={() => setSelectedNote(null)}>×</button>
+              <button className="badge-close" onClick={() => setSelectedNote(null)}>
+                ×
+              </button>
             </div>
           )}
           {searchResults.length > 0 && (
             <div className="search-results">
-              {searchResults.map(res => (
-                <div key={res.path} className="search-result-item" onClick={() => { setSelectedNote(res); setSearchQuery(''); setSearchResults([]); }}>
-                  <div className="note-dot"></div>{res.title}
+              {searchResults.map((res) => (
+                <div
+                  key={res.path}
+                  className="search-result-item"
+                  onClick={() => {
+                    setSelectedNote(res);
+                    setSearchQuery('');
+                    setSearchResults([]);
+                  }}
+                >
+                  <div className="note-dot"></div>
+                  {res.title}
                 </div>
               ))}
             </div>
           )}
         </div>
-
-
 
         <div className="actions">
           {(lastItems.length > 0 || lastDescription.length > 0) && items.length === 0 && !description ? (
@@ -481,7 +604,10 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
               className="ghost-btn"
               style={{ width: '40px', height: '40px', padding: 0 }}
               disabled={busy}
-              onClick={() => { setItems(lastItems); setDescription(lastDescription); }}
+              onClick={() => {
+                setItems(lastItems);
+                setDescription(lastDescription);
+              }}
               title="恢复上次的输入以重新生成"
             >
               ↺
@@ -502,59 +628,148 @@ export function WorkPage({ settings, onOpenSettings, onUpdateSettings, isActive 
               </svg>
             )}
           </button>
-          <button className={`action-btn ${busy ? 'loading' : ''}`} disabled={!canGenerate || busy} onClick={() => void onGenerate()}>
-            {busy ? <div className="spinner"></div> : (
+          <button
+            className={`action-btn ${busy ? 'loading' : ''}`}
+            disabled={!canGenerate || busy}
+            onClick={() => void onGenerate()}
+          >
+            {busy ? (
+              <div className="spinner"></div>
+            ) : (
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <path d="M3 8h10M9 4l6 4-6 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                <path
+                  d="M3 8h10M9 4l6 4-6 4"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
               </svg>
             )}
-            {busy ? '处理中...' : (mode === 'new' ? '生成笔记' : '追加笔记')}
+            {busy ? '处理中...' : mode === 'new' ? '生成笔记' : '追加笔记'}
           </button>
         </div>
       </aside>
-
       {/* AI 正文预览弹窗 */}
       {showAiPreview && (
-        <div className="preview-modal-overlay" onClick={() => { setShowAiPreview(false); setAiPreviewBody(''); }}>
+        <div
+          className="preview-modal-overlay"
+          onClick={() => {
+            setShowAiPreview(false);
+            setAiPreviewBody('');
+          }}
+        >
           <div className="preview-modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="preview-modal-header">
               <h3 style={{ margin: 0, fontSize: '15px' }}>AI 处理预览</h3>
               <button
                 className="close-btn"
-                onClick={() => { setShowAiPreview(false); setAiPreviewBody(''); }}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px', color: 'var(--text-2)' }}
+                onClick={() => {
+                  setShowAiPreview(false);
+                  setAiPreviewBody('');
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: '18px',
+                  color: 'var(--text-2)'
+                }}
               >
                 ×
               </button>
             </div>
-            <div className="preview-modal-body" style={{ padding: '16px', maxHeight: '55vh', overflowY: 'auto', background: 'var(--bg-1)', borderRadius: '4px', whiteSpace: 'pre-wrap', fontFamily: 'monospace', fontSize: '13px', lineHeight: 1.6 }}>
-              {aiPreviewBody || '正在调用 AI 处理中...'}
-            </div>
-            <div style={{ padding: '12px 18px', borderTop: '1px solid var(--border-card)', display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-              <button className="browse-btn" onClick={() => { setShowAiPreview(false); setAiPreviewBody(''); }}>关闭</button>
-              <button className="action-btn" style={{ width: 'auto', padding: '8px 20px', fontSize: '13px' }} disabled={!aiPreviewBody} onClick={() => { setShowAiPreview(false); setAiPreviewBody(''); void onGenerate(); }}>生成笔记</button>
+            <div
+              className="preview-modal-body markdown-preview"
+              style={{
+                padding: '16px',
+                maxHeight: '55vh',
+                overflowY: 'auto',
+                background: 'var(--bg-1)',
+                borderRadius: '4px'
+              }}
+              dangerouslySetInnerHTML={{
+                __html: aiPreviewBody
+                  ? marked(aiPreviewBody)
+                  : '<p style="color: var(--text-3)">正在调用 AI 处理中...</p>'
+              }}
+            />
+            <div
+              style={{
+                padding: '12px 18px',
+                borderTop: '1px solid var(--border-card)',
+                display: 'flex',
+                gap: '8px',
+                justifyContent: 'flex-end'
+              }}
+            >
+              <button
+                className="browse-btn"
+                onClick={() => {
+                  setShowAiPreview(false);
+                  setAiPreviewBody('');
+                }}
+              >
+                关闭
+              </button>
+              <button
+                className="action-btn"
+                style={{ width: 'auto', padding: '8px 20px', fontSize: '13px' }}
+                disabled={!aiPreviewBody}
+                onClick={() => {
+                  setShowAiPreview(false);
+                  setAiPreviewBody('');
+                  void onGenerate();
+                }}
+              >
+                生成笔记
+              </button>
             </div>
           </div>
         </div>
       )}
-
       {/* 笔记结果预览弹窗 */}
       {previewNotePath && (
-        <div className="preview-modal-overlay" onClick={() => { setPreviewNotePath(null); setPreviewContent(''); }}>
+        <div
+          className="preview-modal-overlay"
+          onClick={() => {
+            setPreviewNotePath(null);
+            setPreviewContent('');
+          }}
+        >
           <div className="preview-modal-content" onClick={(e) => e.stopPropagation()}>
             <div className="preview-modal-header">
               <h3 style={{ margin: 0, fontSize: '15px' }}>生成结果</h3>
               <button
                 className="close-btn"
-                onClick={() => { setPreviewNotePath(null); setPreviewContent(''); }}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px', color: 'var(--text-2)' }}
+                onClick={() => {
+                  setPreviewNotePath(null);
+                  setPreviewContent('');
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: '18px',
+                  color: 'var(--text-2)'
+                }}
               >
                 ×
               </button>
             </div>
-            <div className="preview-modal-body" style={{ padding: '16px', maxHeight: '60vh', overflowY: 'auto', background: 'var(--bg-1)', borderRadius: '4px', whiteSpace: 'pre-wrap', fontFamily: 'monospace', fontSize: '13px', lineHeight: 1.5 }}>
-              {previewContent || '加载正文中...'}
-            </div>
+            <div
+              className="preview-modal-body markdown-preview"
+              style={{
+                padding: '16px',
+                maxHeight: '60vh',
+                overflowY: 'auto',
+                background: 'var(--bg-1)',
+                borderRadius: '4px'
+              }}
+              dangerouslySetInnerHTML={{
+                __html: previewContent ? marked(previewContent) : '<p style="color: var(--text-3)">加载正文中...</p>'
+              }}
+            />
           </div>
         </div>
       )}

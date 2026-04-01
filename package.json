@@ -11,14 +11,16 @@
     "dev:electron": "concurrently -k \"npm:dev:main\" \"npm:dev:preload\" \"npm:dev:launch\"",
     "dev:main": "esbuild src/main/index.ts --bundle --platform=node --external:electron --external:pdf-parse --external:mammoth --external:word-extractor --external:xlsx --external:mailparser --external:@kenjiuno/msgreader --external:tesseract.js --outfile=dist-electron/main/index.js --watch",
     "dev:preload": "esbuild src/preload/index.ts --bundle --platform=node --external:electron --outfile=dist-electron/preload/index.js --watch",
-    "dev:launch": "wait-on tcp:5173 dist-electron/main/index.js dist-electron/preload/index.js && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 nodemon --watch dist-electron --ext js --exec \"electron .\"",
+    "dev:launch": "wait-on tcp:15173 dist-electron/main/index.js dist-electron/preload/index.js && cross-env VITE_DEV_SERVER_URL=http://localhost:15173 nodemon --watch dist-electron --ext js --exec \"electron .\"",
     "build": "npm run build:renderer && npm run build:electron",
     "build:renderer": "vite build",
     "build:electron": "npm run build:main && npm run build:preload",
     "build:main": "esbuild src/main/index.ts --bundle --platform=node --external:electron --external:pdf-parse --external:mammoth --external:word-extractor --external:xlsx --external:mailparser --external:@kenjiuno/msgreader --external:tesseract.js --outfile=dist-electron/main/index.js",
     "build:preload": "esbuild src/preload/index.ts --bundle --platform=node --external:electron --outfile=dist-electron/preload/index.js",
     "package:win": "npm run build && electron-builder --win nsis",
-    "typecheck": "tsc --noEmit -p tsconfig.renderer.json && tsc --noEmit -p tsconfig.electron.json"
+    "typecheck": "tsc --noEmit -p tsconfig.renderer.json && tsc --noEmit -p tsconfig.electron.json",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\""
   },
   "build": {
     "appId": "com.workkb.dropper",
@@ -70,6 +72,7 @@
     "electron-builder": "^25.1.8",
     "esbuild": "^0.24.0",
     "nodemon": "^3.1.7",
+    "prettier": "^3.8.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.1",
     "wait-on": "^8.0.1"

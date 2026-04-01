@@ -1,13 +1,6 @@
 export type DropStatus = 'pending' | 'ok' | 'error';
 
-export type AiStage =
-  | 'pending'
-  | 'extracting'
-  | 'ai_processing'
-  | 'indexing_notes'
-  | 'writing_note'
-  | 'done'
-  | 'error';
+export type AiStage = 'pending' | 'extracting' | 'ai_processing' | 'indexing_notes' | 'writing_note' | 'done' | 'error';
 
 export interface DropItem {
   id: string;
@@ -55,6 +48,7 @@ export interface AppSettings {
   destinationDir: string;
   dateFolderMode: 'day' | 'month' | 'none';
   preserveFilename: boolean;
+  theme: 'light' | 'dark' | 'blue' | 'purple';
   aiToMd: AiToMdSettings;
 }
 

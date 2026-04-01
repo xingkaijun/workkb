@@ -28,7 +28,8 @@ function decryptApiKey(encrypted: string): string {
   try {
     const base64Str = encrypted.substring(ENCRYPTED_PREFIX.length);
     return safeStorage.decryptString(Buffer.from(base64Str, 'base64'));
-  } catch (error) { // fallback
+  } catch (error) {
+    // fallback
     console.error('Failed to decrypt API key:', error);
     return ''; // prevent passing garbage to API
   }
@@ -47,7 +48,12 @@ function sanitizeSettings(input: Partial<AppSettings> | undefined): AppSettings 
       input?.dateFolderMode === 'day' || input?.dateFolderMode === 'month' || input?.dateFolderMode === 'none'
         ? input.dateFolderMode
         : DEFAULT_SETTINGS.dateFolderMode,
-    preserveFilename: typeof input?.preserveFilename === 'boolean' ? input.preserveFilename : DEFAULT_SETTINGS.preserveFilename,
+    preserveFilename:
+      typeof input?.preserveFilename === 'boolean' ? input.preserveFilename : DEFAULT_SETTINGS.preserveFilename,
+    theme:
+      input?.theme === 'light' || input?.theme === 'dark' || input?.theme === 'blue' || input?.theme === 'purple'
+        ? input.theme
+        : DEFAULT_SETTINGS.theme,
     aiToMd: {
       enabled: typeof rawAi?.enabled === 'boolean' ? rawAi.enabled : DEFAULT_SETTINGS.aiToMd.enabled,
       notesRoot: typeof rawAi?.notesRoot === 'string' ? rawAi.notesRoot : DEFAULT_SETTINGS.aiToMd.notesRoot,
@@ -61,7 +67,8 @@ function sanitizeSettings(input: Partial<AppSettings> | undefined): AppSettings 
           : DEFAULT_SETTINGS.aiToMd.appendMode,
       ruleFile: typeof rawAi?.ruleFile === 'string' ? rawAi.ruleFile : DEFAULT_SETTINGS.aiToMd.ruleFile,
       openai: {
-        baseUrl: typeof rawAi?.openai?.baseUrl === 'string' ? rawAi.openai.baseUrl : DEFAULT_SETTINGS.aiToMd.openai.baseUrl,
+        baseUrl:
+          typeof rawAi?.openai?.baseUrl === 'string' ? rawAi.openai.baseUrl : DEFAULT_SETTINGS.aiToMd.openai.baseUrl,
         model: typeof rawAi?.openai?.model === 'string' ? rawAi.openai.model : DEFAULT_SETTINGS.aiToMd.openai.model,
         apiKey: typeof rawAi?.openai?.apiKey === 'string' ? rawAi.openai.apiKey : DEFAULT_SETTINGS.aiToMd.openai.apiKey,
         temperature:
@@ -69,7 +76,9 @@ function sanitizeSettings(input: Partial<AppSettings> | undefined): AppSettings 
             ? rawAi.openai.temperature
             : DEFAULT_SETTINGS.aiToMd.openai.temperature,
         endpointMode:
-          rawAi?.openai?.endpointMode === 'auto' || rawAi?.openai?.endpointMode === 'responses' || rawAi?.openai?.endpointMode === 'chat_completions'
+          rawAi?.openai?.endpointMode === 'auto' ||
+          rawAi?.openai?.endpointMode === 'responses' ||
+          rawAi?.openai?.endpointMode === 'chat_completions'
             ? rawAi.openai.endpointMode
             : DEFAULT_SETTINGS.aiToMd.openai.endpointMode
       },
